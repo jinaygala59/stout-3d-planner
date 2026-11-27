@@ -5132,6 +5132,7 @@ function railItems(group) {
    downloaded PDF. This is that statement, in the rail: every piece, its finish,
    click to fly to it, × to take it out. */
 function renderChosen() {
+  renderSketch();
   const el = $("#chosen"); if (!el) return;
   const items = [...placed.values()];
   if (!items.length) { el.hidden = true; el.innerHTML = ""; return; }
@@ -5161,6 +5162,148 @@ function renderChosen() {
     const name = rec.product.name, undo = snapshot();
     removeProduct(uid);
     toast(`${name} removed`, { label: "Undo", run: () => restore(undo) });
+  });
+}
+
+/* =========================================================================
+   THE INSTALLATION SKETCH FOR THE VALVE ON THE WALL
+   Every diverter in the range has a set of A4 plumbing sketches - one per way
+   its outlets can be spent (assets/drawings/<code>-<option>.png, the client's
+   own approved sheets, shipped byte for byte). Which sheet a room needs is
+   decided by two things: WHICH diverter, and WHAT it feeds. So with a valve
+   placed the rail offers the sheet for exactly this room, and while the room
+   is still short of its outlets, the sheets it could still become.
+
+   The option numbers are not stored anywhere: they are the order the drawing
+   generator enumerates an n-outlet valve in (Diverter Drawings/
+   make_drawings.py, `enumerate_layouts`), and `sketchLayouts` is that same
+   enumeration and that same sort. Change one and the other must follow, or a
+   room downloads the wrong sheet.
+   ========================================================================= */
+const SKETCH_MODELS = new Set(["ST-D5002", "ST-D5003", "ST-D5004", "ST-D5008", "ST-D5009",
+  "ST-D5010", "ST-D5011", "ST-D5012", "ST-D5014", "ST-D5015", "ST-D5016", "ST-D5017",
+  "ST-D5018", "ST-D5019", "ST-D5020", "ST-D5021", "ST-D5022"]);
+const SKETCH_REV = "1";            // bump when a sheet is redrawn: the URL must change
+const _sketchCache = {};
+function sketchLayouts(n) {
+  if (_sketchCache[n]) return _sketchCache[n];
+  const out = [];
+  for (const oh of [0, 1, 2, 3, 4])
+    for (const jets of [false, true])
+      for (const spout of [false, true])
+        for (const hand of [false, true])
+          if (oh + jets + spout + hand === n) out.push({ oh, jets, spout, hand });
+  // busiest first, then by how much of the budget the ceiling takes (stable)
+  const busy = L => (L.oh > 0) + L.jets + L.spout + L.hand;
+  out.sort((a, b) => (busy(b) - busy(a)) || (a.oh - b.oh));
+  out.forEach((L, i) => {
+    L.n = i + 1;
+    L.title = [L.jets && "Body jets",
+               L.oh && (L.oh === 1 ? "Overhead" : `${L.oh}-function overhead`),
+               L.hand && "Hand shower", L.spout && "Spout"].filter(Boolean).join(" · ");
+  });
+  return (_sketchCache[n] = out);
+}
+/* What the room asks of the valve, in the sketch's own terms. A handset fed
+   off a button spout is NOT a port of its own - the sheet for that room is the
+   plain spout sheet, which says so in its footer. A shower arm is filed with
+   the spouts but is not one, so a room holding it has no exact sheet. */
+function sketchState() {
+  const v = placedValve(); if (!v) return null;
+  const code = v.product.baseId || v.product.id;
+  if (!SKETCH_MODELS.has(code)) return null;
+  const set = roomSet(), fed = set.some(x => x.feedsHandset);
+  const head = set.find(x => x.catId === "rain-shower");
+  const spouts = set.filter(x => x.catId === "bath-spout");
+  const want = {
+    oh: head ? (head.functions || 1) : 0,
+    jets: set.some(x => x.catId === "body-jet"),
+    spout: spouts.length > 0,
+    hand: set.some(x => x.catId === "hand-shower") && !fed,
+  };
+  const all = sketchLayouts(v.product.outlets || 1);
+  const odd = spouts.some(x => (x.baseId || x.id) === "ST-SARM");
+  const exact = odd ? null : all.find(L => L.oh === want.oh && L.jets === want.jets
+                                       && L.spout === want.spout && L.hand === want.hand) || null;
+  // the sheets this room can still grow into: everything placed is on them
+  const fits = odd ? [] : all.filter(L => (!head || L.oh === want.oh) && (!want.jets || L.jets)
+                                       && (!want.spout || L.spout) && (!want.hand || L.hand));
+  return { code, name: v.product.name, n: v.product.outlets || 1, all, exact, fits,
+           used: outletsUsed() };
+}
+const sketchUrl = (code, n) => `assets/drawings/${code}-${n}.png?v=${SKETCH_REV}`;
+const sketchThumb = (code, n) => `assets/drawings/thumb/${code}-${n}.webp?v=${SKETCH_REV}`;
+function saveSketch(code, n) {
+  const a = document.createElement("a");
+  a.href = sketchUrl(code, n);
+  a.download = `STOUT ${code} - Option ${n} - installation sketch.png`;
+  document.body.appendChild(a); a.click(); a.remove();
+  toast(`${code} · Option ${n} sketch downloading`);
+}
+function downloadSketch(code, n) {
+  const have = readLead();
+  if (have && have.email) { saveSketch(code, n); return; }
+  openLeadGate(() => saveSketch(code, n), {
+    body: "Your installation sketch is ready. Leave your details and it downloads straight away — and a Stout consultant can pick the conversation up from here.",
+    go: "Download the sketch",
+  });
+}
+/* THE BUTTON LIVES IN THE BAR, BESIDE DOWNLOAD PDF, AND ONLY FOR A FINISHED
+   ROOM (client, 2026-11-27: not a section in the product rail, and not a list
+   of options - "after selecting everything", the sketch "of that particular
+   diverter only"). So it appears when the room spends the valve's outlets in a
+   way exactly one sheet draws, and downloads that sheet and no other. */
+function renderSketch() {
+  const b = $("#downloadSketch"); if (!b) return;
+  const st = sketchState();
+  const L = st && st.exact;
+  const was = b.hidden;
+  b.hidden = !L;
+  if (L) {
+    b.title = `Download the installation sketch for ${st.code} — ${L.title}`;
+    b.onclick = () => openSketchView(st.code, L);
+  } else b.onclick = null;
+  if (was !== b.hidden && typeof syncToolbar === "function") syncToolbar();
+}
+/* LOOK FIRST, DOWNLOAD SECOND (client, 2026-11-27). The bar button does not
+   download: it puts the sheet on screen, and the download sits under it - so
+   the sheet is checked against the room before anyone takes it away. */
+function openSketchView(code, L) {
+  const m = $("#sketchView");
+  if (!m) { downloadSketch(code, L.n); return; }
+  $("#sketchViewTitle").textContent = `${code} · Installation sketch`;
+  $("#sketchViewSub").textContent = L.title;
+  const img = $("#sketchViewImg");
+  img.src = sketchUrl(code, L.n);
+  img.alt = `Installation sketch for ${code}: ${L.title}`;
+  $("#sketchViewFull").href = sketchUrl(code, L.n);
+  $("#sketchViewGo").onclick = () => { closeSketchView(); downloadSketch(code, L.n); };
+  m.hidden = false;
+  m.querySelector(".sv-scroll").scrollTop = 0;
+  $("#sketchViewGo").focus();
+}
+function closeSketchView() { const m = $("#sketchView"); if (m) m.hidden = true; }
+(function initSketchView() {
+  const m = $("#sketchView"); if (!m) return;
+  $("#sketchViewNo").onclick = closeSketchView;
+  m.onclick = e => { if (e.target === m) closeSketchView(); };
+})();
+/* the same sheet, for the last page of the spec PDF */
+function sketchDataURL() {
+  const st = sketchState(), L = st && st.exact;
+  if (!L) return Promise.resolve(null);
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      const w = 1654, h = Math.round(w * img.naturalHeight / img.naturalWidth);   // A4 at 200 dpi
+      const c = mkCanvas(w, h), x = c.getContext("2d");
+      x.fillStyle = "#ffffff"; x.fillRect(0, 0, w, h);
+      x.imageSmoothingQuality = "high";
+      x.drawImage(img, 0, 0, w, h);
+      res({ url: c.toDataURL("image/jpeg", 0.9), ratio: h / w });
+    };
+    img.onerror = () => res(null);
+    img.src = sketchUrl(st.code, L.n);
   });
 }
 
@@ -5779,6 +5922,7 @@ async function downloadSpecSheet() {
   // the client's view is still where they left it when the download finishes.
   const prev = selected; deselect();
   toast("Building your PDF…");
+  const sketchPromise = sketchDataURL();
   const [logo, showroom, ...thumbs] = await Promise.all([
     // the client's mark, pre-composited on the header band's own colour so it
     // prints identically whatever this jsPDF build does with PNG alpha
@@ -5789,6 +5933,7 @@ async function downloadSpecSheet() {
       return path ? thumbDataURL(thumbOf(path), 300) : Promise.resolve(null);
     }),
   ]);
+  const sketch = await sketchPromise;
   setTimeout(() => {
     const shots = [
       { url: shotRightWall(), label: "Right wall  ·  jets, spouts & valves" },
@@ -6157,6 +6302,15 @@ async function downloadSpecSheet() {
       doc.text(buyer.email, M, ey);
     }
 
+    // ---- the installation sketch for this room's diverter, on its own page ----
+    // Only when the room is complete enough for exactly one sheet to draw it.
+    if (sketch) {
+      doc.addPage();
+      const maxW = PW - 2 * M, maxH = PH - M - 22;
+      const w = Math.min(maxW, maxH / sketch.ratio), h = w * sketch.ratio;
+      doc.addImage(sketch.url, "JPEG", (PW - w) / 2, M, w, h, undefined, "FAST");
+    }
+
     // ---- footer on every page ----
     const pages = doc.getNumberOfPages();
     for (let p = 1; p <= pages; p++) {
@@ -6253,10 +6407,18 @@ function retryPendingLead() {
 }
 
 let leadRun = null;
-function openLeadGate(run) {
+const LEAD_COPY = {
+  body: "Your spec sheet is ready. Leave your details and it downloads straight away — and a Stout consultant can pick the conversation up from here.",
+  go: "Download the PDF",
+};
+function openLeadGate(run, copy) {
   const m = $("#leadGate");
   if (!m) { run(); return; }            // no modal in this build: never block the download
   leadRun = run;
+  // the gate serves the spec sheet and the installation sketch; say which
+  const c = Object.assign({}, LEAD_COPY, copy);
+  const lb = $("#leadGateBody"); if (lb) lb.textContent = c.body;
+  const lg = $("#leadGo"); if (lg) lg.textContent = c.go;
   const err = $("#leadErr"); if (err) err.hidden = true;
   ["#leadName", "#leadPhone", "#leadEmail"].forEach(sel => {
     const el = $(sel); if (el) el.classList.remove("bad");
@@ -6627,6 +6789,7 @@ if ($("#confirm")) $("#confirm").addEventListener("click", e => { if (e.target =
     if (e.key !== "Escape") return;
     if (!menu.hidden) { close(); btn.focus(); }
     else if ($("#leadGate") && !$("#leadGate").hidden) closeLeadGate();
+    else if ($("#sketchView") && !$("#sketchView").hidden) closeSketchView();
     else if ($("#jetCount") && !$("#jetCount").hidden) closeJetCount();
     else if ($("#confirm") && !$("#confirm").hidden) closeConfirm();
     else if (selected) deselect();
@@ -6678,7 +6841,7 @@ const MENU_LABEL = { resetView: "Reset the view", lookToggle: "Cursor turn",
    measured and keeps folding until it actually fits the window it is in.
    Download PDF and the ··· button are deliberately NOT in this list: one is the
    point of the session and the other is where everything folds TO. */
-const OVERFLOW_ORDER = ["#ceilTabs", "#wallTabs", "#lookToggle", "#resetView", "#toggleBasin", "#resetAll", "#roomFin"];
+const OVERFLOW_ORDER = ["#ceilTabs", "#wallTabs", "#lookToggle", "#resetView", "#toggleBasin", "#resetAll", "#roomFin", "#downloadSketch"];
 /* #roomFin folds LAST, and only on the narrowest phones. With it back in the bar
    (2026-09-24) a 375px screen wants 421px once everything else has already gone
    into the menu, which put Download PDF's right edge 4px past the window — so

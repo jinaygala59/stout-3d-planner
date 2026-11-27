@@ -15,7 +15,8 @@ DIST = os.path.join(ROOT, "dist")
 # uploaded with the bundle. _drive is a symlink to a 15 GB scratch folder — both
 # it and _quarantine are gitignored, so a clean checkout never sees them, but
 # anyone building locally would have shipped them.
-SKIP_DIRS = {".git", "dist", "_dev", "__pycache__", "_quarantine", "_drive"}
+SKIP_DIRS = {".git", "dist", "_dev", "__pycache__", "_quarantine", "_drive",
+             "_hires", "Diverter Drawings"}
 SKIP_EXT = (".py", ".log")
 # The favicon is in here for a CACHING reason, not a build one: vercel.json
 # serves assets/brand/* as "immutable, max-age=31536000", so a redrawn

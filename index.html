@@ -86,6 +86,8 @@
         </button>
         <button type="button" id="resetAll" class="btn ghost warn" title="Take every fitting back out of the room">Reset all</button>
         <button type="button" id="downloadPdf" class="btn ghost" title="Download this design as a PDF">Download PDF</button>
+        <button type="button" id="downloadSketch" class="btn ghost" hidden
+                title="Download the installation sketch for this diverter">Download sketch</button>
         <button type="button" id="moreBtn" class="btn ghost icon" aria-haspopup="menu"
                 aria-expanded="false" aria-controls="moreMenu" aria-label="More actions">···</button>
         <div class="menu" id="moreMenu" role="menu" hidden>
@@ -205,6 +207,21 @@
       <div class="fin-grid" id="jetCountGrid"></div>
       <div class="modal-row">
         <button type="button" class="btn ghost" id="jetCountNo">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- The installation sketch, shown before it is downloaded: the sheet is
+       checked on screen first and the download sits underneath it. -->
+  <div class="modal" id="sketchView" role="dialog" aria-modal="true" aria-labelledby="sketchViewTitle" hidden>
+    <div class="modal-card sv-card">
+      <h2 id="sketchViewTitle">Installation sketch</h2>
+      <p id="sketchViewSub"></p>
+      <div class="sv-scroll"><img id="sketchViewImg" alt="" width="2480" height="3508"></div>
+      <div class="modal-row">
+        <a class="btn ghost" id="sketchViewFull" target="_blank" rel="noopener">Open full size</a>
+        <button type="button" class="btn ghost" id="sketchViewNo">Close</button>
+        <button type="button" class="btn gold" id="sketchViewGo">Download sketch</button>
       </div>
     </div>
   </div>

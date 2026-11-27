@@ -321,6 +321,13 @@ input{font-family:inherit}
 .modal-card h2{font-family:var(--serif);font-size:23px;font-weight:600;margin-bottom:8px}
 .modal-card p{font-size:var(--t-body);color:var(--muted);line-height:1.55;margin-bottom:18px}
 .modal-row{display:flex;gap:9px;justify-content:flex-end}
+/* the installation sketch, looked at before it is downloaded */
+.modal-card.sv-card{width:min(100%,720px);max-height:calc(100dvh - 44px);display:flex;flex-direction:column}
+.sv-card p{margin-bottom:12px}
+.sv-scroll{flex:1;min-height:0;overflow:auto;border-radius:8px;background:#fff;
+  box-shadow:0 0 0 1px var(--line);margin-bottom:14px}
+.sv-scroll img{display:block;width:100%;height:auto}
+.sv-card .modal-row a.btn{text-decoration:none;margin-right:auto}
 
 /* The spec sheet's "who is this for" form. Three fields, stacked, because on a
    phone the modal is the whole screen and side-by-side labels would wrap into
