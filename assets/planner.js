@@ -5258,10 +5258,22 @@ function renderSketch() {
   const st = sketchState();
   const L = st && st.exact;
   const was = b.hidden;
-  b.hidden = !L;
+  /* SHOWN FROM THE MOMENT THE DIVERTER IS ON THE WALL (client, 2026-11-28: with
+     only a valve placed there was no button and nothing to say why). Until the
+     room is complete it cannot open a sheet - several still fit - so it says
+     what is missing instead of hiding. */
+  b.hidden = !st;
+  b.classList.toggle("pending", !!st && !L);
   if (L) {
     b.title = `Download the installation sketch for ${st.code} — ${L.title}`;
     b.onclick = () => openSketchView(st.code, L);
+  } else if (st) {
+    const left = st.n - st.used;
+    const msg = left > 0
+      ? `${st.code} feeds ${st.n} outlets and your room uses ${st.used}. Add fittings for the other ${left} — shower, body jets, spout or hand shower — to get its sketch.`
+      : `No sketch is drawn for this exact combination on ${st.code}. Change a fitting to get its sketch.`;
+    b.title = msg;
+    b.onclick = () => toast(msg);
   } else b.onclick = null;
   if (was !== b.hidden && typeof syncToolbar === "function") syncToolbar();
 }
@@ -6910,9 +6922,9 @@ function syncToolbar(phase) {
     const spills = () => bar.scrollWidth > bar.clientWidth + 1;
     for (const sel of OVERFLOW_ORDER) {
       if (!spills()) break;
-      // on a phone the sketch button floats over the room (planner.css), out of
+      // on a phone or a narrow window the sketch button floats over the room (planner.css), out of
       // the bar's flow - folding it into the menu would only hide it
-      if (sel === "#downloadSketch" && window.matchMedia("(max-width:860px)").matches) continue;
+      if (sel === "#downloadSketch" && window.matchMedia("(max-width:1100px)").matches) continue;
       const el = $(sel); if (!el) continue;
       intoMenu(el);
       el.getBoundingClientRect();        // flush, so the next read is this frame's
