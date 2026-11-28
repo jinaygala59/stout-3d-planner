@@ -550,3 +550,12 @@ input{font-family:inherit}
 }
 button,.pcard,.fin-tile{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .pc-main:active,.fin-tile:active{background:rgba(198,161,91,.12)}
+
+/* ON A PHONE THE SKETCH BUTTON FLOATS OVER THE ROOM, top right, in gold. In the
+   bar it had nowhere to go but the ··· menu, where nobody would find it - and
+   it only exists once the room is finished, which is exactly when it is wanted. */
+@media (max-width:860px){
+  #downloadSketch{position:fixed;top:calc(62px + env(safe-area-inset-top));right:10px;z-index:9;
+    background:linear-gradient(135deg,var(--gold),#a9803c);color:#1a140a;font-weight:600;
+    border-color:transparent;box-shadow:0 8px 22px -8px #000}
+}

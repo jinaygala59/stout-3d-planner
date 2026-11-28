@@ -6910,6 +6910,9 @@ function syncToolbar(phase) {
     const spills = () => bar.scrollWidth > bar.clientWidth + 1;
     for (const sel of OVERFLOW_ORDER) {
       if (!spills()) break;
+      // on a phone the sketch button floats over the room (planner.css), out of
+      // the bar's flow - folding it into the menu would only hide it
+      if (sel === "#downloadSketch" && window.matchMedia("(max-width:860px)").matches) continue;
       const el = $(sel); if (!el) continue;
       intoMenu(el);
       el.getBoundingClientRect();        // flush, so the next read is this frame's
