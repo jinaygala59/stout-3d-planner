@@ -1121,7 +1121,7 @@ const THEMES = {
   },
   black: {
     id: "black", label: "Black", swatch: "#232326",
-    bg: 0x08080a, exposure: 1.0, art: 0.64,
+    bg: 0x08080a, exposure: 1.0, art: 0.64, metal: 1.13,
     env: ["#63636a", "#26262b", "#0d0d10"],
     /* This room was BLACK, not dark: every surface sat between 0x0b and 0x2b, so
        the stone, the joints and the fittings all fell into the same hole and you
@@ -1161,7 +1161,7 @@ const THEMES = {
   },
   grey: {
     id: "grey", label: "Grey", swatch: "#93969a",
-    bg: 0x0e0f11, exposure: 0.96, art: 0.85, metal: 0.85,
+    bg: 0x0e0f11, exposure: 0.96, art: 0.85, metal: 1.07,
     env: ["#d3d3d7", "#84848a", "#2e2e32"],
     // walls carry no joints — see the white room's note
     surfaces: {
@@ -1209,7 +1209,7 @@ const THEMES = {
      NO JOINTS ANYWHERE, walls or floor, as asked. */
   beige: {
     id: "beige", label: "Beige", swatch: "#c9b195",
-    bg: 0x14110e, exposure: 0.98, art: 0.92, metal: 0.90,
+    bg: 0x14110e, exposure: 0.98, art: 0.92, metal: 1.02,
     env: ["#f2e2c6", "#c9ad85", "#63513c"],
     surfaces: {
       side:    { kind: "slab", base: "#dec5a4", vein: "#7d5c36", vein2: "#bd9c74", veins: 9, veinAlpha: 0.66, veinSoft: 7, flow: -0.62,
@@ -1245,6 +1245,39 @@ const THEMES = {
     ao: 0.62, diffEnv: 0.36,
   },
 };
+/* THE METAL, PRINTED FOR THE ROOM THE WAY THE DIVERTER IS (2026-11-28).
+   The diverter is a PHOTOGRAPH: a darker room just prints it darker, colour for
+   colour. A modelled spout or jet is LIT: the Grey, Beige and Black rooms have
+   their own lamps and their own studio level, so in those rooms every finish
+   drifted off the plate beside it - 12-21 levels darker, and in the Black room's
+   warm light the rose golds went red (rose gold spout 203,143,115 against the
+   plate's 187,144,121). Each room's `metal` above was re-solved for brightness
+   (Grey 0.85 -> 1.07, Beige 0.90 -> 1.02, Black 1.13), and what is left is
+   colour, so each room carries a per-finish R,G,B trim on the metal's colour,
+   solved onto that room's diverter (9 close views, exact mask). With it every
+   finish lands within 0-3 levels of the plate in all four rooms. White needs
+   none: METAL_BASE is solved there. */
+const METAL_ROOM_TINT = {
+  grey:  { roseGold: [0.910, 1.018, 1.074], brushedRoseGold: [0.849, 1.012, 1.094], champagne: [0.968, 1.019, 1.085],
+           chrome: [0.883, 0.870, 0.880], gunGrey: [1.028, 1.028, 1.056], matteBlack: [1.466, 1.458, 1.445] },
+  beige: { roseGold: [0.973, 1.030, 1.042], brushedRoseGold: [0.933, 0.989, 1.055], champagne: [0.984, 1.018, 1.036],
+           chrome: [0.973, 0.941, 0.974], gunGrey: [1.040, 1.033, 1.040], matteBlack: [1.338, 1.342, 1.363] },
+  black: { roseGold: [0.787, 1.057, 1.197], brushedRoseGold: [0.683, 0.988, 1.143], champagne: [0.913, 0.986, 1.125],
+           chrome: [0.702, 0.697, 0.696], gunGrey: [1.047, 1.056, 1.064], matteBlack: [1.168, 1.148, 1.129] },
+};
+const roomTint = fid => {
+  const id = Object.keys(THEMES).find(k => THEMES[k] === THEME);
+  return (id && METAL_ROOM_TINT[id] && METAL_ROOM_TINT[id][fid]) || null;
+};
+/* set a metal's colour: its finish colour (kept, so a room change never stacks
+   trims) times the current room's trim for that finish */
+function paintMetal(m, fid, color) {
+  if (color) { m.userData.metalBase = color.clone(); m.userData.metalFid = fid; }
+  const base = m.userData.metalBase; if (!base) return;
+  m.color.copy(base);
+  const t = roomTint(m.userData.metalFid);
+  if (t) m.color.setRGB(base.r * t[0], base.g * t[1], base.b * t[2]);
+}
 const THEME_ORDER = ["white", "black", "grey", "beige"];
 const THEME_KEY = "stout.3d.theme";
 
@@ -1528,7 +1561,64 @@ const METAL_TONE = {
    further: the row above shows what that costs. */
 /* SUPERSEDED FOR THE FIVE COLOURED FINISHES (2026-09-30) — see the note under
    this line. The history above is kept because it explains the pipeline. */
-const METAL_BASE = { chrome: 0xe7ecff, gunGrey: 0x525359, brushedGold: 0x6a3707, champagne: 0x8e6940, gold: 0xf4b357, polishedGold: 0xd88b26, roseGold: 0xc96643, brushedRoseGold: 0xec7949, matteBlack: 0x0e0e0e };
+const METAL_BASE = { chrome: 0xffffff, gunGrey: 0x404145, brushedGold: 0x6a3707, champagne: 0x7b5531, gold: 0xf4b357, polishedGold: 0xd88b26, roseGold: 0xff5c33, brushedRoseGold: 0xff562e, matteBlack: 0x0d0e0e };
+/* FINAL WORD, SAME DAY: "the colours should match the diverter exactly".
+   So the target is the diverter AS IT PRINTS ON THE WALL, nothing else - not the
+   catalogue spout, not a table. Every finish, spout (this row) and jet
+   (METAL_BASE_JET) alike, was solved so its mid-band colour averaged over 9 close
+   views (head-on out to 55 deg aside and 35 deg above, 0.7 m) equals the
+   diverter's mid-band colour (ST-D5018, 4 views, 1 m), White room, every piece
+   masked exactly by repainting it flat green for one frame:
+                      diverter       spout          jet
+     chrome           224,223,226    218,218,218    225,224,226   (polished, see POLISHED)
+     gun grey         158,158,158    158,158,158    158,158,158
+     brushed bronze   197,176,145    197,175,145    197,176,144
+     rose gold        229,177,149    227,177,150    229,177,149
+     brushed r. gold  243,187,155    241,188,155    242,188,156
+     matt black       68,68,67       67,69,67       69,68,67
+   Brushed rose gold could not get there on its base alone - its red hit 1.0
+   first - so it takes a little more of the studio through ENV_TRIM. Rose gold and
+   chrome are POLISHED (mirror + a studio of their own, below); chrome's spout sits
+   8 darker on purpose, that is its dark reflections, the jet is within 1. */
+/* THE SPOUT, SOLVED UP CLOSE ON ITS BODY FACES (2026-11-28, reported twice the
+   same day: "the spout colours are getting changed", then a close-up of a rose
+   gold spout reading ORANGE beside pale pink jets).
+   This row had been solved from one angle at room distance. Tapping a spout flies
+   the camera in, and up close a polished spout is not one colour: faces that
+   mirror the bright studio go through the tone-mapping shoulder and bleach, faces
+   that mirror the room behind the viewer keep the base's full chroma. Measured
+   over 8 close views, rose gold's saturation ran 0.19 to 0.43 against the plate's
+   steady 0.34 - "the colour changes" as you move. No base removes that spread
+   (roughness, a diffuse share and tone-mapping off were all tried; none narrowed
+   it usefully). What CAN be chosen is which part is right:
+     - a first re-solve matched the WHOLE spout's average to the plate; the
+       bleached highlights dragged that average pale, so the base was pushed hot
+       and the faces that do not bleach came out orange (sat 0.41 head-on). That
+       was worse, and is what the second report was.
+     - this one matches the BODY faces (the 15-55% luminance band, 6 close views
+       from head-on to 30 deg aside) to the plate's chroma, and the mid band to
+       its brightness. Highlights then read a little paler than the plate, which
+       is what polished metal does in the catalogue photographs too.
+   Against the plate's median, White room: body saturation rose gold 0.34 (plate
+   0.34), brushed rose gold 0.35 (0.35), champagne 0.27 (0.26); gun grey and matt
+   black were 22 and 13 levels too LIGHT and now land at 0; chrome was already
+   right and keeps its base.
+   ROSE GOLD, ONE MORE TIME, ONTO STOUT'S OWN SPOUT PHOTOGRAPH (same day, "still
+   the rose gold spout is not proper and even body jet is not proper"). Measured
+   with an exact mask (the piece repainted flat green for one frame - hiding it
+   instead also removes its contact shadow, and that grey tile had been counted
+   as metal), the app's rose gold spout AND jet both banded orange-peach: mid
+   220,175,150 and 229,181,154, against the catalogue's Plain Spout in Rose Gold
+   (PDF p.124) at 224,180,160 - the real metal carries more blue, it is pink
+   copper. Both rows are now solved to that photograph (body-face chroma, mid
+   brightness, same 6 close views): spout 0xbe5641 -> 223,180,162; jet row
+   0xae5542 -> 222,180,163. (SUPERSEDED the same evening by the polished
+   studio - see POLISHED: spout 0xf16245, jet 0xe35e43.) The diverter PHOTO stays on ART_TONE (its own
+   catalogue render is a paler peach), so in rose gold the plate reads a touch
+   warmer than the spout and jets beside it, as it does in the catalogue.
+   Not done: the catalogue spout's shadows sit ~40 levels deeper than ours. That
+   is the reflection studio (STUDIO_CONTRAST), which every finish is calibrated
+   against; at 3.5 the jet gains 18 levels of shadow but the spout only 9. */
 /* EVERY METAL NOW MATCHES THE DIVERTER'S PHOTOGRAPH ON THE WALL (2026-09-30).
    Reported off a customer's iPad, twice in one day: Rose Gold jets ORANGE
    beside a pink diverter, then Gun Grey jets lighter than their diverter, then
@@ -1575,8 +1665,8 @@ const METAL_BASE = { chrome: 0xe7ecff, gunGrey: 0x525359, brushedGold: 0x6a3707,
    that close-up framing (plate median vs jet metal median, ST-D5011): rose
    gold, champagne, brushed rose gold and gun grey move; matt black was within
    4 and chrome already sits on its own chrome spray face, so both stay. */
-const METAL_BASE_JET = { roseGold: 0xc55438, champagne: 0x775735, brushedRoseGold: 0xfb613a,
-                         gunGrey: 0x434346, matteBlack: 0x131413, chrome: 0xcacddd };
+const METAL_BASE_JET = { roseGold: 0xf35935, champagne: 0x7a5735, brushedRoseGold: 0xff5633,
+                         gunGrey: 0x434447, matteBlack: 0x131313, chrome: 0xc4bfd2 };
 const jetHex = (fid, fallback) => METAL_BASE_JET[fid] != null ? METAL_BASE_JET[fid] : fallback;
 /* How far fittingEnv's studio is pushed away from its own mean. See the note
    where it is applied: this is what stops every modelled fitting rendering flat. */
@@ -1651,6 +1741,88 @@ const finishMetal = fid => FINISH_METAL[fid] == null ? 1.0 : FINISH_METAL[fid];
 const envForMetal = (m, rough) => METAL_ENV_GAIN * artExposure() * (THEME && THEME.metal != null ? THEME.metal : 1) *
   fittingEnvI() * (0.26 + 0.99 * m) * (0.83 + 0.49 * (rough == null ? 0.45 : rough));
 
+/* POLISHED ROSE GOLD IS A MIRROR, SHOT IN A STUDIO (2026-11-28).
+   Reported three times in one day — "the rose gold spout is not proper, and the
+   body jet is not proper". Put beside STOUT's own catalogue photograph (Plain
+   Spout, Rose Gold, PDF p.124) the colour was by then within a few levels, and
+   it was still plainly wrong: the catalogue piece is POLISHED pink copper, a
+   crisp dark reflection along one edge, a bright pink top, a deep underside;
+   ours was an evenly lit satin block that read as painted plastic.
+   The satin was deliberate (see FINISH_ROUGH): a sharp mirror in this studio
+   reflects a near-white bathroom and turns white. The catalogue solves that the
+   way product photographers do: the metal sees an even, mid-toned studio with a
+   few SMALL soft-boxes and THIN dark flags, so what it reflects is mostly
+   mid-tone and the finish's own colour survives, while the flags and boxes draw
+   the crisp edges that make it read as polished.
+   A first version used big bright soft-boxes and a dark floor (gain 3.5). Head-on
+   it matched, but a mirror reflects a different part of the studio from every
+   angle, and from the room's own camera (above, to the side) the jets and spout
+   reflected that bright half and went nearly WHITE. Hence the even studio, and
+   the solve below runs over 9 views out to 55 deg aside and 35 deg above.
+   That studio is built here, used only by the finishes listed in POLISHED, and
+   those finishes get a mirror roughness. Their bases were then re-solved onto
+   the catalogue spout (body-face chroma + mid brightness over 6 close views):
+     spout mid 223,180,163 (catalogue 224,180,160), per-view mids 216-235;
+     jet mid 224,180,161, per-view mids within +-4 of it. Highlights stay pink
+     instead of bleaching grey-white.
+   Measured with the piece repainted flat green for a mask, never by hiding it
+   (hiding also removes the contact shadow, and that grey tile counts as metal). */
+const POLISHED = { roseGold: { rough: 0.12, gain: 1.95 },
+                   chrome:   { rough: 0.06, gain: 4.2, studio: "chrome" } };
+/* Two studios. "soft" is rose gold's: even mid-tone, small boxes, THIN flags, so
+   a coloured metal keeps its colour from every angle. "chrome" is chrome's: chrome
+   has no colour of its own to keep, and in the soft studio its spout and jets came
+   out as flat white blocks beside a silver panel - matching the panel's average,
+   reading nothing like it. What makes chrome read as chrome (STOUT's own Plain
+   Spout in Chrome, PDF p.124) is a few bold DARK reflections on a bright body, so
+   this studio has wide black flags, a black horizon band and a dark floor. */
+const STUDIOS = {
+  soft: { grad: [[0, 0.70], [0.30, 0.62], [0.47, 0.55], [0.53, 0.45], [0.75, 0.38], [1, 0.32]],
+          rects: [[0.10, 0.10, 0.14, 0.08, 0.95], [0.46, 0.06, 0.12, 0.08, 0.95], [0.76, 0.12, 0.12, 0.07, 0.95],  // small soft-boxes
+                  [0.00, 0.485, 1.00, 0.03, 0.12],                                                                // thin dark horizon line
+                  [0.22, 0.25, 0.015, 0.35, 0.10], [0.57, 0.22, 0.020, 0.38, 0.10], [0.87, 0.25, 0.015, 0.35, 0.10]] },  // thin flags
+  chrome: { grad: [[0, 0.75], [0.30, 0.66], [0.47, 0.58], [0.53, 0.30], [0.75, 0.18], [1, 0.12]],
+            rects: [[0.10, 0.10, 0.14, 0.08, 0.95], [0.46, 0.06, 0.12, 0.08, 0.95], [0.76, 0.12, 0.12, 0.07, 0.95],
+                    [0.00, 0.47, 1.00, 0.06, 0.03],                                                                 // black horizon band
+                    [0.20, 0.22, 0.05, 0.38, 0.02], [0.55, 0.20, 0.06, 0.40, 0.02], [0.85, 0.22, 0.05, 0.38, 0.02],
+                    [0.37, 0.25, 0.035, 0.33, 0.03]] },                                                              // wide black flags
+};
+const _studioEnv = {};
+function studioEnv(kind = "soft") {
+  if (_studioEnv[kind]) return _studioEnv[kind];
+  const S = STUDIOS[kind];
+  const W = 512, H = 256, c = mkCanvas(W, H), x = c.getContext("2d");
+  // linear radiance 0-1, written as sRGB
+  const s = v => { v = Math.max(0, Math.min(1, v));
+    const q = Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055));
+    return `rgb(${q},${q},${q})`; };
+  const g = x.createLinearGradient(0, 0, 0, H);
+  S.grad.forEach(([t, v]) => g.addColorStop(t, s(v)));
+  x.fillStyle = g; x.fillRect(0, 0, W, H);
+  S.rects.forEach(([u, v, w, h, val]) => { x.fillStyle = s(val); x.fillRect(u * W, v * H, w * W, h * H); });
+  const eq = canvasTex(c, true);         // the stops above are written as sRGB
+  eq.mapping = THREE.EquirectangularReflectionMapping;
+  const pm = new THREE.PMREMGenerator(renderer);
+  _studioEnv[kind] = pm.fromEquirectangular(eq).texture;
+  eq.dispose(); pm.dispose();
+  return _studioEnv[kind];
+}
+/* the studio's strength follows the room exactly as envForMetal does; White = gain */
+const polishedEnvI = fid => POLISHED[fid].gain * artExposure() *
+  (THEME && THEME.metal != null ? THEME.metal : 1) * fittingEnvI() / 0.9;
+/* a finish whose base ran out of headroom before it matched the diverter takes a
+   little more of the studio (see the table under METAL_BASE) */
+const ENV_TRIM = { brushedRoseGold: 1.12 };   // chrome is POLISHED now, which ignores this
+/* put a metal material on the right studio + surface for its finish */
+function surfaceFor(m, fid) {
+  const p = fid && POLISHED[fid];
+  m.userData.polished = p ? fid : null;
+  m.userData.envTrim = (fid && ENV_TRIM[fid]) || 1;
+  m.envMap = p ? studioEnv(p.studio) : fittingEnv();
+  if (p) m.roughness = p.rough;
+  m.envMapIntensity = p ? polishedEnvI(fid) : envForMetal(m.metalness, m.roughness) * m.userData.envTrim;
+}
+
 function metalMat(hex, rough, fid) {
   hex = metalHex(fid, hex);                 // the range's own colour, not the swatch
   const metal = fid == null ? 1.0 : finishMetal(fid);
@@ -1659,6 +1831,7 @@ function metalMat(hex, rough, fid) {
                                              envMap: fittingEnv(), envMapIntensity: envForMetal(metal, rgh) });
   m.userData.fittingEnv = true;
   m.userData.metalFinish = true;   // exposeArtwork keeps the calibrated env on a theme switch
+  if (fid) { surfaceFor(m, fid); paintMetal(m, fid, m.color); }
   return m;
 }
 function disposeTree(obj) {
@@ -2883,6 +3056,17 @@ const artExposure = () => (THEME && THEME.art != null ? THEME.art : 1);
 /* Tag a material with the levels it was AUTHORED at, so exposing is idempotent:
    the room can be switched any number of times and the tint is always computed
    from the original, never compounded onto the last one. */
+/* SMOOTH CUT-OUT EDGES (2026-11-28, "the client is unhappy with the edges").
+   A photographed product is a picture with a transparent background, and its
+   outline was drawn with a hard alphaTest of 0.45: each screen pixel either is
+   the product or is not, so every diverter, plate and spout had a stair-stepped
+   rim, worst on the long slightly-off-horizontal edges of the thermostatic bars.
+   alphaToCoverage hands the photo's own soft alpha to the renderer's multisample
+   antialiasing (the renderer is created with antialias: true), so the outline is
+   smoothed like the edges of the 3D models beside it. The test drops to a low
+   floor that only discards the near-empty fringe. Where MSAA is unavailable the
+   coverage collapses to one sample and the edge behaves as before. */
+const ART_ALPHA_TEST = 0.1;
 function artMaterial(mat, emissive) {
   mat.userData.artwork = { color: 1, emissive: emissive || 0 };
   return mat;
@@ -2896,9 +3080,11 @@ function exposeMaterial(m, e) {
 function exposeArtwork(root) {
   const e = artExposure();
   root.traverse(o => {
+    if (o.material && o.material.userData && o.material.userData.metalBase) paintMetal(o.material);
     if (o.material && o.material.userData && o.material.userData.fittingEnv)
-      o.material.envMapIntensity = o.material.userData.metalFinish
-        ? envForMetal(o.material.metalness, o.material.roughness) : fittingEnvI();
+      o.material.envMapIntensity = o.material.userData.polished ? polishedEnvI(o.material.userData.polished)
+        : o.material.userData.metalFinish ? envForMetal(o.material.metalness, o.material.roughness) * (o.material.userData.envTrim || 1)
+        : fittingEnvI();
     const a = o.material && o.material.userData && o.material.userData.artwork;
     if (!a) return;
     exposeMaterial(o.material, e);
@@ -3010,10 +3196,53 @@ function wallBoss(hex, width, cfg, height) {
    sat on a visible rectangle. Stacking alpha-tested copies of the artwork
    instead makes the body follow the product's OWN silhouette, and no two
    surfaces are ever coplanar. */
-function extrudeCutout(mesh, map, w, h, depth, hex, faceZ) {
+/* THE RIM OF A CEILING PLATE IS ITS METAL, NOT ITS PHOTOGRAPH (2026-11-20).
+   Every rim layer used to print the whole photo, screw heads and nozzles too. A
+   wall piece is seen face-on, so the copies hide behind the face; a ceiling plate
+   is seen from BELOW at a grazing angle, and there the fourteen stacked copies of
+   each corner screw smeared into a dark triangle at every corner ("why do the
+   showers have a black shadow on the corners"). This is the photo's own outline
+   filled with the plate's own average colour: the same silhouette, so the rim
+   still follows a hex plate's shape, and no detail to smear. It shares the
+   photo's userData, so the finish print (tint) reaches it unchanged. */
+function rimTexture(src) {
+  const t = new THREE.CanvasTexture(mkCanvas(2, 2));
+  t.encoding = src.encoding; t.anisotropy = src.anisotropy;
+  t.userData = src.userData;
+  const paint = (tries) => {
+    const img = src.image;
+    if (!img || !img.width) { if (tries < 200) setTimeout(() => paint(tries + 1), 50); return; }
+    const W = img.width, H = img.height, c = mkCanvas(W, H), x = c.getContext("2d");
+    x.drawImage(img, 0, 0);
+    // the colour of the plate's own OUTER edge, which is what the rim continues:
+    // the whole plate's mean took in the softbox highlight and the blades and
+    // painted the rim as a pale frame. Opaque pixels within two cells of the
+    // silhouette, on a 48-cell sample.
+    const N = 48, s = mkCanvas(N, N).getContext("2d"); s.drawImage(img, 0, 0, N, N);
+    const d = s.getImageData(0, 0, N, N).data, op = (x, y) => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4 + 3] > 128;
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const i = (y * N + x) * 4; if (d[i + 3] <= 200) continue;
+      let edge = false;
+      for (let dy = -2; dy <= 2 && !edge; dy++) for (let dx = -2; dx <= 2; dx++) if (!op(x + dx, y + dy)) { edge = true; break; }
+      if (edge) { r += d[i]; g += d[i + 1]; b += d[i + 2]; n++; }
+    }
+    if (n) {
+      x.globalCompositeOperation = "source-in";
+      x.fillStyle = `rgb(${(r / n) | 0},${(g / n) | 0},${(b / n) | 0})`;
+      x.fillRect(0, 0, W, H);
+    }
+    t.image = c; t.needsUpdate = true;
+  };
+  paint(0);
+  return t;
+}
+function extrudeCutout(mesh, map, w, h, depth, hex, faceZ, opts = {}) {
+  const darken = opts.darken ?? 0.55;
   const old = mesh.getObjectByName("extrude");
-  if (old) { old.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); mesh.remove(old); }
+  if (old) { old.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.userData.rimSrc && o.material.map) o.material.map.dispose(); o.material.dispose(); } }); mesh.remove(old); }
   const g = new THREE.Group(); g.name = "extrude";
+  const rimMap = opts.flat ? rimTexture(map) : map;
   // The "solid" is a stack of alpha-tested copies, so what matters is the SPACING
   // between them, not the count: 8 layers was fine over 2 cm and shows daylight
   // stripes over 8. Keep them ~4 mm apart however deep the body runs.
@@ -3030,13 +3259,14 @@ function extrudeCutout(mesh, map, w, h, depth, hex, faceZ) {
      `shade` steps it darker with depth, which is what reads as a solid edge.
      Unlit and not tone mapped, like the relief face it sits behind. */
   for (let i = 1; i <= layers; i++) {
-    const shade = 1 - 0.55 * (i / layers);                 // deeper layers go darker
-    const mat = new THREE.MeshBasicMaterial({ map, alphaTest: 0.45, side: THREE.DoubleSide, toneMapped: false });
+    const shade = 1 - darken * (i / layers);               // deeper layers go darker
+    const mat = new THREE.MeshBasicMaterial({ map: rimMap, alphaTest: 0.45, side: THREE.DoubleSide, toneMapped: false });   // hard cut on purpose: a dozen stacked layers each dithering its own coverage turned the side into speckle
     artMaterial(mat);
     mat.userData.artwork.color = shade;                     // exposeMaterial prints shade x room x finish tint
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
     m.position.z = faceZ - i * step;
     m.userData.shade = shade;
+    if (opts.flat) m.userData.rimSrc = map;                 // a finish swap rebuilds it from the new photo
     g.add(m);
   }
   exposeArtwork(g);
@@ -3082,7 +3312,7 @@ function reliefFace(mesh) {
     map: flat.map, color: 0x000000,
     bumpMap: flat.map, bumpScale: 0.006,      // compared on screen at .0026/.006/.012
     emissiveMap: flat.map, emissive: new THREE.Color(0xffffff),
-    transparent: true, alphaTest: 0.45, side: THREE.DoubleSide, toneMapped: false,
+    transparent: true, alphaTest: ART_ALPHA_TEST, alphaToCoverage: true, side: THREE.DoubleSide, toneMapped: false,
     metalness: 0.22, roughness: 0.42, envMapIntensity: 0.55,
   });
   mesh.material.userData.relief = true;
@@ -3459,6 +3689,7 @@ function tintFromArtwork(root, path) {
     root.traverse(o => {
       if (!o.userData.metal || !o.material) return;
       o.material.color.copy(col).multiplyScalar(o.userData.shade == null ? 1 : o.userData.shade);
+      if (o.material.userData.metalFid) paintMetal(o.material, o.material.userData.metalFid, o.material.color);
     });
   });
 }
@@ -3522,7 +3753,8 @@ function buildBodyJet(hex, w, opts) {
      darker mirror beside a calibrated Gold spout. */
   const part = (geo, shade, map) => {
     const mat = metalMat(hex, opts.fid ? finishRough(opts.fid) : 0.175, opts.fid || null);
-    mat.color.multiplyScalar(shade);
+    if (mat.userData.metalBase) paintMetal(mat, mat.userData.metalFid, mat.userData.metalBase.clone().multiplyScalar(shade));
+    else mat.color.multiplyScalar(shade);
     if (map) mat.map = map;
     const mesh = new THREE.Mesh(geo, mat);
     mesh.userData.metal = true;
@@ -3762,7 +3994,12 @@ function modelInstance(model, spec, hex, rule, rough, fid) {
     // the MTLs point at Windows paths — the brand metal in the chosen finish instead
     mat = metalMat(hex, rough, fid);
     // a jet plate wears the jet row of the calibration (see METAL_BASE_JET)
-    if (spec.set === "jets") { mat.userData.jetPlate = true; mat.color.setHex(jetHex(fid, mat.color.getHex())); }
+    if (spec.set === "jets") {
+      mat.userData.jetPlate = true;
+      const own = mat.userData.metalBase ? mat.userData.metalBase.getHex() : mat.color.getHex();
+      mat.color.setHex(jetHex(fid, own));
+      paintMetal(mat, fid, mat.color);        // the jet row is this plate's base; the room trim goes on top
+    }
     // two-sided: one of these exports is an inside-out shell, and a culled body
     // is a spout floating over its own base. Back faces get their normal flipped.
     mat.side = THREE.DoubleSide;
@@ -4074,7 +4311,7 @@ function placeProduct(product, finishId, wall, frame, opts) {
   // them with scene lights + ACES tone mapping washed them out to pale ghosts.
   // Basic + toneMapped:false shows the artwork exactly as shot (crisp, saturated).
   const mat = new THREE.MeshBasicMaterial({
-    map: productTexture(art, cfg, finishId), transparent: true, alphaTest: 0.45, side: THREE.DoubleSide, toneMapped: false,
+    map: productTexture(art, cfg, finishId), transparent: true, alphaTest: ART_ALPHA_TEST, alphaToCoverage: true, side: THREE.DoubleSide, toneMapped: false,
   });
   artMaterial(mat);                        // it is a photograph, so it prints for the room it hangs in
   mat.color.setScalar(artExposure());
@@ -4325,7 +4562,11 @@ function placeProduct(product, finishId, wall, frame, opts) {
         const vis = Math.min(CEIL_RIM, width * 0.06);
         mesh.geometry.translate(0, 0, vis);       // product face sits at the rim underside
         mesh.remove(rim);
-        extrudeCutout(mesh, mesh.material.map, width, width * ar, vis + CEIL_EMBED, finishHex(finishId, product), vis);
+        /* A ceiling plate is seen from BELOW, at a grazing angle, so its rim layers
+           show across a wide band — and at the full 0.55 step they stacked into a
+           near-black stair at every corner (reported 2026-11-20). A real plate's
+           edge is the same metal as its face; it only needs to read a shade darker. */
+        extrudeCutout(mesh, mesh.material.map, width, width * ar, vis + CEIL_EMBED, finishHex(finishId, product), vis, { darken: 0.3, flat: true });
       }
       positionOnWall(mesh, wall, defaultSpot(wall, cfg));
       reveal();
@@ -4555,7 +4796,7 @@ function cutoutFallback(rec) {
   clearGroup(rec.mesh);
   const width = rec.cfg.width || 0.34;
   const mat = new THREE.MeshBasicMaterial({
-    map: productTexture(roomArt(path, rec.cfg), rec.cfg, rec.finishId), transparent: true, alphaTest: 0.45, side: THREE.DoubleSide, toneMapped: false,
+    map: productTexture(roomArt(path, rec.cfg), rec.cfg, rec.finishId), transparent: true, alphaTest: ART_ALPHA_TEST, alphaToCoverage: true, side: THREE.DoubleSide, toneMapped: false,
   });
   artMaterial(mat);
   mat.color.setScalar(artExposure());
@@ -4722,13 +4963,14 @@ function changeFinish(uid, fid, commit) {
       if (!o.userData.metal || !o.material) return;
       o.material.color.setHex(o.material.userData.jetPlate ? jetHex(fid, hex) : hex);
       if (o.userData.shade != null) o.material.color.multiplyScalar(o.userData.shade);
+      paintMetal(o.material, fid, o.material.color);      // + this room's trim for the finish
       if (o.material.userData.metalFinish) {
         // the SURFACE changes with the finish, not only its colour: swapping
         // chrome for matte black turns a mirror into a powder coat. Shaded
         // parts (a jet's neck, ball, head) are metalMat too and change with it.
         o.material.roughness = finishRough(fid) * 0.8;
         o.material.metalness = finishMetal(fid);
-        o.material.envMapIntensity = envForMetal(o.material.metalness, o.material.roughness);
+        surfaceFor(o.material, fid);       // a POLISHED finish swaps in the studio and a mirror surface
         o.material.needsUpdate = true;
       }
     });
@@ -4758,7 +5000,13 @@ function changeFinish(uid, fid, commit) {
     // than look up "rim"/"extrude" by name: getObjectByName returns the FIRST
     // match, and a jet SET has four extrusions — the other three kept pointing
     // at the texture we are about to dispose.
+    let rim = null; const oldRims = new Set();
     rec.mesh.traverse(o => {
+      if (o.material && o.userData.rimSrc === old) {         // a ceiling plate's flat rim: rebuild it from the new photo
+        if (!rim) rim = rimTexture(next);
+        oldRims.add(o.material.map); o.material.map = rim; o.userData.rimSrc = next; o.material.needsUpdate = true;
+        return;
+      }
       if (!o.material || o.material.map !== old) return;
       o.material.map = next;
       // a relief face drives its bump and emissive off the same image
@@ -4767,6 +5015,7 @@ function changeFinish(uid, fid, commit) {
       o.material.needsUpdate = true;
     });
     if (old) old.dispose();
+    oldRims.forEach(t => t && t.dispose());
     // the extruded side prints the artwork too, so it takes the new finish print
     exposeArtwork(rec.mesh);
     const hex = finishHex(fid, rec.product);

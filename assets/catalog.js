@@ -688,6 +688,13 @@ const RAW_PRODUCTS = [
 ];
 
 /* ---- build PRODUCTS map keyed by category -------------------------------- */
+// photo revision per category; bump when a category's renders are re-processed
+/* 2026-11-20 rain-shower 2: ceiling-shower corners lifted.
+   2026-11-28 everything 3: every photo re-made at ~1600-2048 px (Real-ESRGAN, or
+   the Drive original where it is the same shot), its colour baked to the finish's
+   catalogue tone, and the ceiling plates' dark ring evened out (tools_hires.py). */
+const ART_REV = { "rain-shower": "3", "thermostatic": "3", "diverter": "3",
+                  "bath-spout": "3", "hand-shower": "3", "body-jet": "3" };
 function buildProducts() {
   const byCat = {};
   CATEGORIES.forEach(c => (byCat[c.id] = []));
@@ -704,7 +711,12 @@ function buildProducts() {
        as long as the entry says so. A product with its own renders never sets
        it. Note the finish list is then limited to what the BORROWED art has —
        there is no file to show for a finish the stand-in was not shot in. */
-    finishes.forEach(f => (images[f] = `assets/products/${rp.art || rp.code}-${f}.webp`));
+    /* A photo that is re-processed keeps its file name but needs a NEW URL:
+       vercel.json serves assets/products/* "immutable" for a year, so without a
+       stamp a returning visitor keeps the old picture. ART_REV bumps a whole
+       category at once (ceiling showers: corners lifted by tools_vignette.py). */
+    const rev = ART_REV[rp.cat] ? `?v=${ART_REV[rp.cat]}` : "";
+    finishes.forEach(f => (images[f] = `assets/products/${rp.art || rp.code}-${f}.webp${rev}`));
     byCat[rp.cat].push({
       id: rp.code,
       catId: rp.cat,
