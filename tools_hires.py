@@ -53,7 +53,7 @@ ORIG_REV = "7b82bc3"   # the last commit with the small cut-outs
 THUMB_W = 220
 
 # ART_TONE in planner.js: what each finish must print at (sRGB)
-TONE = dict(chrome=0xdfdee1, gunGrey=0x9c9c9c, brushedGold=0xb08847, champagne=0xc4ae8e,
+TONE = dict(chrome=0xdfdee1, gunGrey=0x9c9c9c, brushedGold=0xb08847, champagne=0xb4a18f,
             gold=0xe0c88e, roseGold=0xe3b093, brushedRoseGold=0xf3ba99, matteBlack=0x3c3c3a)
 FINISH_NAME = {"Chrome": "chrome", "Gun Grey": "gunGrey", "Brushed Bronze": "champagne",
                "French Gold": "gold", "Rose Gold": "roseGold",

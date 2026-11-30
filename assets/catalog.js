@@ -70,7 +70,7 @@ const FINISHES = {
   // added with the 2026-09 Drive range — these are real finishes in the
   // photography (filename codes BRG / BV / GG) that had no entry here
   brushedRoseGold:{id: "brushedRoseGold",name: "Brushed Rose Gold",swatch: "linear-gradient(135deg,#fbb99b,#ce987f 52%,#98705e)",            tone: "#ce987f" },
-  champagne:     { id: "champagne",     name: "Brushed Bronze",       swatch: "linear-gradient(135deg,#d8c2a5,#b19f87 52%,#837664)",             tone: "#b19f87" },
+  champagne:     { id: "champagne",     name: "Brushed Bronze",       swatch: "linear-gradient(135deg,#d3c2b1,#b4a18f 52%,#86776a)",             tone: "#b4a18f" },
   gunGrey:       { id: "gunGrey",       name: "Gun Grey",        swatch: "linear-gradient(135deg,#9d9d9d,#818181 52%,#5f5f5f)",             tone: "#818181" },
   /* POLISHED GOLD (2026-09-08, asked for directly: "this is the colour in all
      the showers instead of that typical yellow").
@@ -693,8 +693,8 @@ const RAW_PRODUCTS = [
    2026-11-28 everything 3: every photo re-made at ~1600-2048 px (Real-ESRGAN, or
    the Drive original where it is the same shot), its colour baked to the finish's
    catalogue tone, and the ceiling plates' dark ring evened out (tools_hires.py). */
-const ART_REV = { "rain-shower": "3", "thermostatic": "3", "diverter": "3",
-                  "bath-spout": "3", "hand-shower": "3", "body-jet": "3" };
+const ART_REV = { "rain-shower": "4", "thermostatic": "4", "diverter": "4",
+                  "bath-spout": "4", "hand-shower": "4", "body-jet": "4" };
 function buildProducts() {
   const byCat = {};
   CATEGORIES.forEach(c => (byCat[c.id] = []));

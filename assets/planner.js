@@ -1258,11 +1258,11 @@ const THEMES = {
    finish lands within 0-3 levels of the plate in all four rooms. White needs
    none: METAL_BASE is solved there. */
 const METAL_ROOM_TINT = {
-  grey:  { roseGold: [0.910, 1.018, 1.074], brushedRoseGold: [0.931, 0.988, 1.072], champagne: [0.984, 1.013, 1.081],
+  grey:  { roseGold: [0.910, 1.018, 1.074], brushedRoseGold: [0.931, 0.988, 1.072], champagne: [1.006, 1.034, 1.064],
            chrome: [0.870, 0.869, 0.883], gunGrey: [1.021, 1.035, 1.043], matteBlack: [1.466, 1.458, 1.445] },
-  beige: { roseGold: [0.973, 1.030, 1.042], brushedRoseGold: [1.004, 1.000, 1.027], champagne: [0.995, 1.024, 1.030],
+  beige: { roseGold: [0.973, 1.030, 1.042], brushedRoseGold: [1.004, 1.000, 1.027], champagne: [1.018, 1.026, 1.030],
            chrome: [0.954, 0.932, 0.963], gunGrey: [1.034, 1.020, 1.027], matteBlack: [1.338, 1.342, 1.363] },
-  black: { roseGold: [0.787, 1.057, 1.197], brushedRoseGold: [0.760, 0.988, 1.144], champagne: [0.928, 1.014, 1.123],
+  black: { roseGold: [0.787, 1.057, 1.197], brushedRoseGold: [0.760, 0.988, 1.144], champagne: [0.973, 1.031, 1.102],
            chrome: [0.716, 0.723, 0.725], gunGrey: [1.049, 1.074, 1.074], matteBlack: [1.168, 1.148, 1.129] },
 };
 const roomTint = fid => {
@@ -1497,7 +1497,7 @@ const finishRough = fid => FINISH_ROUGH[fid] == null ? 0.20 : FINISH_ROUGH[fid];
    render). ART_TONE follows it for the reason given there: one number per
    finish. Re-measure with the same method if the catalogue is reissued. */
 const METAL_TONE = {
-  chrome: 0xdfdee1, gunGrey: 0x9c9c9c, brushedGold: 0xa57c3f, champagne: 0xc4ae8e,
+  chrome: 0xdfdee1, gunGrey: 0x9c9c9c, brushedGold: 0xa57c3f, champagne: 0xb4a18f,
   gold: 0xe0c88e, roseGold: 0xe3b093, brushedRoseGold: 0xf3ba99,
   /* This table is the MEASUREMENT and nothing else — it is what the PDF swatch
      prints and what a colour is checked against. It is no longer what the
@@ -1561,7 +1561,7 @@ const METAL_TONE = {
    further: the row above shows what that costs. */
 /* SUPERSEDED FOR THE FIVE COLOURED FINISHES (2026-09-30) — see the note under
    this line. The history above is kept because it explains the pipeline. */
-const METAL_BASE = { chrome: 0xf3f1ff, gunGrey: 0x4c4c4c, brushedGold: 0x6a3707, champagne: 0x906435, gold: 0xf4b357, polishedGold: 0xd88b26, roseGold: 0xff5c33, brushedRoseGold: 0xff6033, matteBlack: 0x0d0e0e };
+const METAL_BASE = { chrome: 0xf3f1ff, gunGrey: 0x4c4c4c, brushedGold: 0x6a3707, champagne: 0x735439, gold: 0xf4b357, polishedGold: 0xd88b26, roseGold: 0xff5c33, brushedRoseGold: 0xff6033, matteBlack: 0x0d0e0e };
 /* FINAL WORD, SAME DAY: "the colours should match the diverter exactly".
    So the target is the diverter AS IT PRINTS ON THE WALL, nothing else - not the
    catalogue spout, not a table. Every finish, spout (this row) and jet
@@ -1665,7 +1665,7 @@ const METAL_BASE = { chrome: 0xf3f1ff, gunGrey: 0x4c4c4c, brushedGold: 0x6a3707,
    that close-up framing (plate median vs jet metal median, ST-D5011): rose
    gold, champagne, brushed rose gold and gun grey move; matt black was within
    4 and chrome already sits on its own chrome spray face, so both stay. */
-const METAL_BASE_JET = { roseGold: 0xf35935, champagne: 0x8e6538, brushedRoseGold: 0xff6036,
+const METAL_BASE_JET = { roseGold: 0xf35935, champagne: 0x72553c, brushedRoseGold: 0xff6036,
                          gunGrey: 0x4e4e4e, matteBlack: 0x131313, chrome: 0xe0defc };
 const jetHex = (fid, fallback) => METAL_BASE_JET[fid] != null ? METAL_BASE_JET[fid] : fallback;
 /* How far fittingEnv's studio is pushed away from its own mean. See the note
@@ -1836,7 +1836,7 @@ const PLATE_ROUGH = 0.34;
 /* solved 2026-11-30, White room, 6 views 0-35 deg at 0.9 m, plate pixels only
    (print hidden), onto the D5018 photo plate's median: all within 0-1 except
    brushed rose gold, 7 short in red (its red is at 1.0) */
-const PLATE_BASE = { chrome: 0xf5f2ff, gunGrey: 0x525358, champagne: 0x8f6944,
+const PLATE_BASE = { chrome: 0xf5f2ff, gunGrey: 0x525358, champagne: 0x6c5340,
                      roseGold: 0xee6545, brushedRoseGold: 0xff6942, matteBlack: 0x151516 };
 function surfaceFor(m, fid) {
   const p = !m.userData.plateFace && fid && POLISHED[fid];
@@ -2948,6 +2948,10 @@ function finishTexture(path, fid) {
    would break 25 products to flatter 2. It stays until the factory sends a
    brushed-gold render of the Manfra that is lit like the rest of the range. */
 const ART_TONE = {   // sRGB band means of the built ST-PLAIN, White room
+  /* champagne (BRUSHED BRONZE) moved #c4ae8e -> #b4a18f on 2026-11-30: the client
+     sent a bronze wall tap photo as THE reference; #b4a18f is its 40-90% band.
+     METAL_BASE, METAL_BASE_JET, PLATE_BASE and the room tints were re-solved to it
+     and the 105 bronze photos re-baked (tools_hires TONE). */
   /* Seven of these are now the catalogue's own numbers (see METAL_TONE): with
      METAL_BASE re-solved, the built spout bands AT its measured tone, so the
      print target and the metal target are one number per finish instead of two
@@ -2959,7 +2963,7 @@ const ART_TONE = {   // sRGB band means of the built ST-PLAIN, White room
      tables exists to prevent, and it is what the client was looking at. The
      plate whose own render is blown out (ST-D5018-roseGold bands #ffd5b7) is
      brought to the same tone by the tint this target drives. */
-  chrome: 0xdfdee1, gunGrey: 0x9c9c9c, brushedGold: 0xb08847, champagne: 0xc4ae8e, gold: 0xe0c88e,
+  chrome: 0xdfdee1, gunGrey: 0x9c9c9c, brushedGold: 0xb08847, champagne: 0xb4a18f, gold: 0xe0c88e,
   polishedGold: 0xd9bd74, roseGold: 0xe3b093, brushedRoseGold: 0xf3ba99,
   /* matt black is a coat, not a mirror, and how bright it bands on the wall
      depends on the shape it is on (spout 0x62, jets 0x3e); the print aims at the
