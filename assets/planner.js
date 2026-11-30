@@ -1814,12 +1814,25 @@ const polishedEnvI = fid => POLISHED[fid].gain * artExposure() *
    little more of the studio (see the table under METAL_BASE) */
 const ENV_TRIM = { brushedRoseGold: 1.12 };   // chrome is POLISHED now, which ignores this
 /* put a metal material on the right studio + surface for its finish */
+/* A DIVERTER FACEPLATE IS SATIN, whatever the knobs are. A 620 mm flat mirror
+   facing the camera reflects one patch of the studio - for polished chrome the
+   dark horizon band - and the plate went charcoal beside a light plate in STOUT's
+   own photograph. The plate (a model part named "plate" on a spec with
+   plateRow) therefore never takes the polished studio, wears PLATE_ROUGH, and has
+   its own colour row, PLATE_BASE, solved onto the diverter's photographed plate. */
+const PLATE_ROUGH = 0.34;
+/* solved 2026-11-30, White room, 6 views 0-35 deg at 0.9 m, plate pixels only
+   (print hidden), onto the D5018 photo plate's median: all within 0-1 except
+   brushed rose gold, 7 short in red (its red is at 1.0) */
+const PLATE_BASE = { chrome: 0xf5f2ff, gunGrey: 0x525358, champagne: 0x8f6944,
+                     roseGold: 0xee6545, brushedRoseGold: 0xff6942, matteBlack: 0x151516 };
 function surfaceFor(m, fid) {
-  const p = fid && POLISHED[fid];
+  const p = !m.userData.plateFace && fid && POLISHED[fid];
   m.userData.polished = p ? fid : null;
   m.userData.envTrim = (fid && ENV_TRIM[fid]) || 1;
   m.envMap = p ? studioEnv(p.studio) : fittingEnv();
   if (p) m.roughness = p.rough;
+  if (m.userData.plateFace) m.roughness = PLATE_ROUGH;
   m.envMapIntensity = p ? polishedEnvI(fid) : envForMetal(m.metalness, m.roughness) * m.userData.envTrim;
 }
 
@@ -3898,10 +3911,25 @@ const jetOffsets = n => jetCountOf(n) === 2
   : [[-JET_SPREAD, JET_RISE], [-JET_SPREAD, -JET_RISE], [JET_SPREAD, JET_RISE], [JET_SPREAD, -JET_RISE]];
 const SQUARE_JET = { url: "jet-sq", axes: { front: [0, 0, 1], up: [0, 1, 0] },
                      fit: { axis: "x", size: 0.10, object: "plate" }, mount: { object: "plate" }, set: "jets" };
+/* the AXORA thermostatic panels (D5018/19/20): one CAD family, plate width per outlet count */
+const AXORA = (url, width) => ({ url, axes: { front: [0, 0, 1], up: [0, 1, 0] },
+  fit: { axis: "x", size: width, object: "plate" }, mount: { object: "plate" },
+  decal: { on: "plate", dir: "print", raw: true }, plateRow: true });
 const MODEL_FOR_SKU = {
   "ST-BM-001": { url: "mixer-deck", axes: { front: [0, 0, 1], up: [0, 1, 0] }, fit: { axis: "y", size: 0.34 } },
   "ST-2F":   Object.assign({}, SQUARE_JET),
   "ST-HY":  Object.assign({}, SQUARE_JET, { hide: ["nubs"], decal: { on: "head" } }),
+  /* THE DIVERTERS, FROM THE FACTORY'S OWN CAD (2026-11-30, "the diverter feels
+     like an image, it doesn't feel 3D"). tools_step.py turns the STEP assembly
+     into plate / dial / button meshes at real size (D5018: 620 x 104 mm plate,
+     64 mm dial 37 mm proud, six 40 mm caps 5 mm proud) and lifts the plate's
+     PRINT - outlet icons, the red/blue line, "38", the STOUT mark - out of the
+     SKU's own face photo into assets/products/print/ as a transparent overlay.
+     The metal is the finish's calibrated metal like every other model; the print
+     is the client's own artwork, so nothing on the face is invented. */
+  "ST-D5018": AXORA("d5018", 0.62),    // 6 outlets, factory file yd-at1-6f
+  "ST-D5019": AXORA("d5019", 0.46),    // 4 outlets, yd-at1-4f
+  "ST-D5020": AXORA("d5020", 0.38),    // 3 outlets, yd-at1-3f
   "ST-SF":  Object.assign({}, SQUARE_JET, { hide: ["nubs"], decal: { on: "head" } }),
   "ST-DC":   Object.assign({}, SQUARE_JET, { hide: ["nubs"], decal: { on: "head" } }),
   // the round jet: no export in the RAR, so its body is built — flange, neck,
@@ -4003,7 +4031,15 @@ function modelInstance(model, spec, hex, rule, rough, fid) {
     // two-sided: one of these exports is an inside-out shell, and a culled body
     // is a spout floating over its own base. Back faces get their normal flipped.
     mat.side = THREE.DoubleSide;
-    model.traverse(o => { if (o.isMesh) { o.material = mat; o.userData.metal = true; } });
+    // a diverter's faceplate gets its own satin material and colour row (PLATE_BASE)
+    let plateMat = null;
+    if (spec.plateRow) {
+      plateMat = metalMat(hex, rough, null);
+      plateMat.userData.plateFace = true; plateMat.side = THREE.DoubleSide;
+      plateMat.color.setHex(PLATE_BASE[fid] != null ? PLATE_BASE[fid] : metalHex(fid, hex));
+      surfaceFor(plateMat, fid); paintMetal(plateMat, fid, plateMat.color);
+    }
+    model.traverse(o => { if (o.isMesh) { o.material = (plateMat && o.name === "plate") ? plateMat : mat; o.userData.metal = true; } });
   }
   /* NO cast shadows. Tried: the key light sits high on the room's right, so a
      jet on the right wall threw a metre-long smear of itself onto the LEFT wall
@@ -4141,18 +4177,18 @@ function buildProcBody(kind, hex, fid) {
    rose gold's own and only the relief is borrowed. Delete the entry once the
    factory sends a rose gold render lit like the other seven. */
 const FACE_FROM = { "ST-DC": { roseGold: "brushedRoseGold" } };
-const faceArt = (product, fid) => {
+const faceArt = (product, fid, dir) => {
   let p = (product.images && (product.images[fid] || product.images[product.defaultFinish])) || null;
   if (!p) return null;
   // the sister finish is not SOLD on this SKU, so it is not in `images`; the
   // face file sits beside the others under the same naming
   const src = FACE_FROM[product.code] && FACE_FROM[product.code][fid];
   if (src) p = p.replace("-" + fid + ".", "-" + src + ".");
-  return p.replace("assets/products/", "assets/products/face/");
+  return p.replace("assets/products/", `assets/products/${dir || "face"}/`);
 };
 function applyDecals(holder, product, fid, spec) {
   if (!spec.decal) return;
-  const path = faceArt(product, fid); if (!path) return;
+  const path = faceArt(product, fid, spec.decal.dir); if (!path) return;
   const old = [];
   holder.traverse(o => { if (o.name === "faceDecal") old.push(o); });
   const oldTex = old.length ? old[0].material.map : null;
@@ -4177,7 +4213,9 @@ function applyDecals(holder, product, fid, spec) {
      body being two statements of one metal.
      The black rose gold face is now handled where it belongs — the render is
      an outlier and tools_decal.py skips it; see the note beside its quad. */
-  const tex = finishTexture(path, fid);
+  // a `raw` decal is ink on transparency (the diverter print): the finish print is
+  // for photographed METAL and would tint black icons towards the finish
+  const tex = finishTexture(path, spec.decal.raw ? null : fid);
   holder.children.forEach(inst => {
     if (inst.name !== "ProductRoot" || !inst.getObjectByName(spec.decal.on)) return;
     const b = partBox(inst, spec.decal.on);
@@ -4961,7 +4999,8 @@ function changeFinish(uid, fid, commit) {
     const hex = metalHex(fid, finishHex(fid, rec.product));
     rec.mesh.traverse(o => {
       if (!o.userData.metal || !o.material) return;
-      o.material.color.setHex(o.material.userData.jetPlate ? jetHex(fid, hex) : hex);
+      o.material.color.setHex(o.material.userData.plateFace ? (PLATE_BASE[fid] != null ? PLATE_BASE[fid] : hex)
+        : o.material.userData.jetPlate ? jetHex(fid, hex) : hex);
       if (o.userData.shade != null) o.material.color.multiplyScalar(o.userData.shade);
       paintMetal(o.material, fid, o.material.color);      // + this room's trim for the finish
       if (o.material.userData.metalFinish) {

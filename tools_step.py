@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Turn the factory's STEP assemblies into light web OBJ models (2026-11-30).
+
+Why: every diverter in the planner was a PHOTO laid on the wall - "the diverter
+feels like an image, it doesn't feel 3D". The factory's own CAD files are in
+~/stout-3d-models/"Stout Product 3D files" (DIVERTOR/, IMP DIV/, ...). This reads
+one assembly, keeps only what is visible in front of the wall, meshes it, and
+writes an OBJ with one named object per kind of part, so the planner can give
+the faceplate its photographed print and the dial and buttons real relief.
+
+  ~/.cache/stout-upscale/.venv/bin/python tools_step.py d5018
+
+Normals come from the CAD surfaces themselves (gmsh.model.getNormal), with each
+CAD face keeping its own vertices: curved faces are perfectly smooth, edges
+between faces stay sharp, no crease-angle guessing. Units are millimetres in;
+the OBJ is written in metres, axes as the planner's models use them:
++x right, +y up, +z out of the wall.
+"""
+import os, sys
+import numpy as np
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+SRC = os.path.expanduser("~/stout-3d-models/Stout Product 3D files")
+OUT = os.path.join(ROOT, "assets", "models")
+
+# name -> (source, axis map, classifier). In these assemblies x is the plate's
+# width, z its height and +y points into the room; the wall face of the plate's
+# back sits at y = 12 mm (the valve body behind it is dropped).
+JOBS = {
+    # keep_front: the plate's back face (mm). min_front: a part must reach at least
+    # this far into the room to be seen (the plate's face is at 27; button caps sit
+    # 1 mm inside their holes at 26). drop: parts that pass that test but are
+    # covered anyway (the dial's stem and its pins sit behind the dial).
+    "d5018": dict(src="DIVERTOR/yd-at1-6f_asm.stp", keep_front=12.0, min_front=24.0,
+                  drop=("FX-CS", "S1S01", "AG-F3", "TL-AG")),   # TL-AG: button internals, hidden by the caps
+    # the same AXORA family, 4 and 3 outlets (620 / 460 / 380 mm plates)
+    "d5019": dict(src="DIVERTOR/yd-at1-4f_asm.stp", keep_front=12.0, min_front=24.0,
+                  drop=("FX-CS", "S1S01", "AG-F3", "TL-AG")),
+    "d5020": dict(src="DIVERTOR/yd-at1-3f_asm.stp", keep_front=12.0, min_front=24.0,
+                  drop=("FX-CS", "S1S01", "AG-F3", "TL-AG")),
+}
+
+def classify(name, bb):
+    """plate / dial / button, from the part name and where it sits. In the D-series
+    assemblies the visible caps are UNNAMED solids: the one centred on the plate's
+    left cell is the thermostat dial, the rest are the push-button caps and rings."""
+    n = (name or "").upper()
+    x0, y0, z0, x1, y1, z1 = bb
+    if n.startswith("MBT"): return "plate"
+    if n.startswith("FXT"): return "dial"
+    if not n: return "dial" if abs((x0 + x1) / 2) < 40 else "button"
+    return "trim"
+
+def export(key):
+    import gmsh
+    job = JOBS[key]
+    gmsh.initialize(); gmsh.option.setNumber("General.Terminal", 0)
+    gmsh.model.occ.importShapes(os.path.join(SRC, job["src"]))
+    gmsh.model.occ.synchronize()
+    # drop everything that lives behind the faceplate (the concealed valve body)
+    keep, drop = {}, []
+    for d, t in gmsh.model.getEntities(3):
+        bb = gmsh.model.getBoundingBox(d, t)
+        nm = gmsh.model.getEntityName(d, t).split("/")[-1]
+        if bb[4] <= job["min_front"] or nm.upper().startswith(job["drop"]):
+            drop.append((d, t)); continue
+        keep[t] = classify(nm, bb)
+    gmsh.model.occ.remove(drop, recursive=True)
+    gmsh.model.occ.synchronize()
+    gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 10)   # segments per full turn
+    gmsh.option.setNumber("Mesh.MeshSizeMax", 20.0)          # flat plate faces stay coarse
+    gmsh.option.setNumber("Mesh.MeshSizeMin", 0.8)
+    gmsh.option.setNumber("Mesh.Algorithm", 6)
+    gmsh.model.mesh.generate(2)
+
+    groups = {}
+    for vt, kind in keep.items():
+        for _, st in gmsh.model.getBoundary([(3, vt)], oriented=False, recursive=False):
+            tags, xyz, par = gmsh.model.mesh.getNodes(2, abs(st), includeBoundary=True, returnParametricCoord=True)
+            if len(tags) == 0: continue
+            xyz = xyz.reshape(-1, 3)
+            nrm = np.array(gmsh.model.getNormal(abs(st), par)).reshape(-1, 3)
+            idx = {int(t): i for i, t in enumerate(tags)}
+            et, _, en = gmsh.model.mesh.getElements(2, abs(st))
+            tris = []
+            for typ, conn in zip(et, en):
+                if typ != 2: continue
+                c = conn.reshape(-1, 3)
+                tris.append(np.vectorize(idx.get)(c))
+            if not tris: continue
+            tris = np.concatenate(tris)
+            # wind every triangle to agree with the CAD normal
+            fa = np.cross(xyz[tris[:, 1]] - xyz[tris[:, 0]], xyz[tris[:, 2]] - xyz[tris[:, 0]])
+            agree = (fa * nrm[tris].mean(1)).sum(1) >= 0
+            tris[~agree] = tris[~agree][:, [0, 2, 1]]
+            g = groups.setdefault(kind, [[], [], [], 0])
+            g[0].append(xyz); g[1].append(nrm); g[2].append(tris + g[3]); g[3] += len(xyz)
+    gmsh.finalize()
+
+    # mm, (x, y=depth, z=height) -> m, (x, y=up, z=out); centre on the plate
+    lines = [f"# {key} - from the factory STEP ({job['src']}) by tools_step.py"]
+    allv = np.concatenate([np.concatenate(g[0]) for g in groups.values()])
+    cx = (allv[:, 0].min() + allv[:, 0].max()) / 2; cz = (allv[:, 2].min() + allv[:, 2].max()) / 2
+    back = job["keep_front"]
+    vb = 1
+    for kind in ("plate", "dial", "button", "trim"):
+        if kind not in groups: continue
+        v = np.concatenate(groups[kind][0]); n = np.concatenate(groups[kind][1]); t = np.concatenate(groups[kind][2])
+        V = np.stack([v[:, 0] - cx, v[:, 2] - cz, v[:, 1] - back], 1) / 1000.0
+        N = np.stack([n[:, 0], n[:, 2], n[:, 1]], 1)
+        N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
+        # the axis swap mirrors handedness: flip winding back
+        t = t[:, [0, 2, 1]]
+        lines.append(f"o {kind}")
+        lines += [f"v {a:.4f} {b:.4f} {c:.4f}" for a, b, c in V]
+        lines += [f"vn {a:.2f} {b:.2f} {c:.2f}" for a, b, c in N]
+        lines += [f"f {a+vb}//{a+vb} {b+vb}//{b+vb} {c+vb}//{c+vb}" for a, b, c in t]
+        print(f"  {kind:7s} {len(V):7d} verts {len(t):7d} tris")
+        vb += len(V)
+    out = os.path.join(OUT, f"{key}.obj")
+    open(out, "w").write("\n".join(lines) + "\n")
+    print(f"{key}: {os.path.getsize(out)/1e6:.2f} MB -> {out}")
+
+# ---------------------------------------------------------------- the face print
+# The 3D model carries the plate's shape and metal; what it cannot carry is the
+# PRINT - the outlet icons, the red/blue temperature line, "38", the STOUT mark.
+# Those are lifted out of the SKU's own straightened face photo (assets/products/
+# face/) as a transparent overlay (assets/products/print/), and the planner lays it
+# on the plate with the existing decal mechanism. Only clear marks are taken: pixels
+# that contrast with the plate (dark on light finishes, light on matt black) or are
+# strongly coloured, inside tight zones around each marking - the photo also draws
+# the dial and knobs in three-quarter view, and none of that may come across.
+# which model each SKU's print is laid out from
+PRINTS = {"ST-D5018": "d5018", "ST-D5019": "d5019", "ST-D5020": "d5020"}
+
+def layout(key):
+    """plate extent, dial centre and cell seams (metres) from an exported model"""
+    V, G, cur = [], [], None
+    for l in open(os.path.join(OUT, key + ".obj")):
+        if l.startswith("o "): cur = l.split()[1]
+        elif l.startswith("v "): V.append([float(x) for x in l.split()[1:4]]); G.append(cur)
+    V = np.array(V); G = np.array(G)
+    P = V[G == "plate"]; D = V[G == "dial"]; B = V[G == "button"]
+    xs = np.sort(B[:, 0]); groups = np.split(xs, np.where(np.diff(xs) > 0.01)[0] + 1)
+    bx = [(g.min() + g.max()) / 2 for g in groups if g.max() - g.min() > 0.02]
+    dx = (D[:, 0].min() + D[:, 0].max()) / 2
+    centres = [dx] + bx
+    seams = [(a + b) / 2 for a, b in zip(centres, centres[1:])]
+    return P[:, 0].min(), P[:, 0].max(), dx, seams
+
+def prints(code):
+    from PIL import Image, ImageFilter
+    p0, p1, dx, seams = layout(PRINTS[code])
+    Wm = p1 - p0
+    u = lambda mm: mm / 1000.0 / Wm                 # mm from the plate's left edge -> photo fraction
+    first = (seams[0] - p0) * 1000                   # the dial cell's right edge, mm
+    dmm = (dx - p0) * 1000
+    # measured on D5018's photo and expressed in mm, so they carry across the family:
+    # red line ~37-55, the dial's top pin ~dmm-15..dmm-1, "38" + blue line to the seam
+    zones = [(u(first), 1.0, 0.08, 0.20),                                  # icon row, outlet cells
+             (u(dmm - 33), u(dmm - 15), 0.09, 0.15), (u(dmm - 1), u(first + 12), 0.09, 0.15),   # to past the seam; the seam finder takes the line itself
+             (u(15), u(28.5), 0.47, 0.58)]                                 # STOUT mark
+    src = os.path.join(ROOT, "assets", "products", "face")
+    out = os.path.join(ROOT, "assets", "products", "print"); os.makedirs(out, exist_ok=True)
+    for path in sorted(p for p in os.listdir(src) if p.startswith(code + "-") and p.endswith(".png")):
+        im = Image.open(os.path.join(src, path)).convert("RGBA"); W, H = im.size
+        rgb = np.asarray(im)[..., :3].astype(float); L = rgb @ [.2126, .7152, .0722]
+        mx, mn = rgb.max(2), rgb.min(2); sat = (mx - mn) / np.maximum(mx, 1)
+        X, Y = np.meshgrid(np.arange(W) / W, np.arange(H) / H)
+        zone = np.zeros((H, W), bool)
+        for x0, x1, y0, y1 in zones: zone |= (X > x0) & (X < x1) & (Y > y0) & (Y < y1)
+        # the plate around each mark, not the plate's average: rose gold and brushed
+        # finishes carry a shading gradient that otherwise reads as faint grey boxes
+        Li = Image.fromarray(L.clip(0, 255).astype(np.uint8))
+        bg = Li.resize((max(1, W // 4), max(1, H // 4))).filter(ImageFilter.MedianFilter(9)).resize((W, H), Image.BILINEAR)
+        bgL = np.asarray(bg).astype(float)
+        dev = np.abs(L - bgL)
+        # the cell seams, found in THIS photo (it is a straightened 3/4 shot, so they
+        # do not sit exactly where the CAD puts them): columns dark the whole height
+        colm = (dev > 25).mean(0)
+        top = (dev[int(0.22 * H): int(0.45 * H)] > 25).mean(0)   # below the marking row, above the drawn dial
+        # and the dial cell's own right seam: the strongest line within 3% of where
+        # the CAD puts it, whatever its strength
+        uc = (seams[0] - p0) / Wm; lo, hi = int((uc - 0.03) * W), int((uc + 0.03) * W)
+        extra = [lo + int(np.argmax(top[lo:hi]))] if hi > lo else []
+        for c in list(np.where((colm > 0.55) | (top > 0.8))[0]) + extra:
+            zone[:, max(0, c - int(0.006 * W)):c + int(0.006 * W) + 1] = False
+        ink = np.clip((dev - 40) / 50, 0, 1)
+        # colour only for the temperature line: true red or blue, never the plate's
+        # own warm hue (rose gold is saturated too and printed as faint boxes)
+        r_, g_, b_ = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+        red = (r_ > 1.8 * g_) & (r_ > 1.8 * b_) & (r_ > 90)
+        blue = (b_ > 1.5 * r_) & (b_ > 1.2 * g_) & (b_ > 90)
+        col = np.clip((sat - 0.45) / 0.2, 0, 1) * (red | blue)
+        a = (np.maximum(ink, col) * zone * 255).astype(np.uint8)
+        o = Image.fromarray(np.dstack([rgb.astype(np.uint8), a]))
+        base = path[:-4]
+        o.save(os.path.join(out, base + ".png"), compress_level=6)
+        o.save(os.path.join(out, base + ".webp"), quality=92, method=4)
+        print("  print", base, f"{(a > 128).mean() * 100:.2f}% ink")
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if args and args[0] == "print":
+        for c in (args[1:] or PRINTS): prints(c)
+    else:
+        for k in (args or JOBS): export(k)
