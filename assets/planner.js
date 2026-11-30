@@ -3920,6 +3920,8 @@ const AXORA = (url, width) => ({ url, axes: { front: [0, 0, 1], up: [0, 1, 0] },
    front carries the photo's own brushed dial face (assets/products/dialface/) */
 const VELTRO = url => Object.assign(AXORA(url, 0.26), { satin: ["button"], dialRough: 0.22,
   decals: [{ on: "dialface", dir: "dialface", raw: true }] });
+const TWIN = url => Object.assign(AXORA(url, 0.20), { satin: ["button"],
+  decals: [{ on: "dialface", dir: "dialface", raw: true }, { on: "dialface2", dir: "dialface2", raw: true }] });
 const MODEL_FOR_SKU = {
   "ST-BM-001": { url: "mixer-deck", axes: { front: [0, 0, 1], up: [0, 1, 0] }, fit: { axis: "y", size: 0.34 } },
   "ST-2F":   Object.assign({}, SQUARE_JET),
@@ -3940,6 +3942,13 @@ const MODEL_FOR_SKU = {
      was an estimate off a room render, and the factory geometry wins. */
   "ST-D5021": VELTRO("d5021"),    // 6 outlets: dial + six flush push pads
   "ST-D5022": VELTRO("d5022"),    // 4 outlets
+  /* TWIN DIAL, from IMP DIV/cf-y4 (D5011, 4 buttons) and df-6 (D5012, 6): 200 x 160
+     mm plate (the cfg's 0.30 m was an estimate), an on/off knob and a thermostat
+     knob 39 mm proud, each with the photo's own black face and pointer, round push
+     buttons flush with the plate. The print carries the OFF/ON dashes, the red/blue
+     arcs with "38", and every button's icon and ring. */
+  "ST-D5011": TWIN("d5011"),
+  "ST-D5012": TWIN("d5012"),
   "ST-SF":  Object.assign({}, SQUARE_JET, { hide: ["nubs"], decal: { on: "head" } }),
   "ST-DC":   Object.assign({}, SQUARE_JET, { hide: ["nubs"], decal: { on: "head" } }),
   // the round jet: no export in the RAR, so its body is built — flange, neck,
