@@ -1259,11 +1259,11 @@ const THEMES = {
    none: METAL_BASE is solved there. */
 const METAL_ROOM_TINT = {
   grey:  { roseGold: [0.910, 1.018, 1.074], brushedRoseGold: [0.931, 0.988, 1.072], champagne: [0.984, 1.013, 1.081],
-           chrome: [0.883, 0.870, 0.880], gunGrey: [1.021, 1.035, 1.043], matteBlack: [1.466, 1.458, 1.445] },
+           chrome: [0.870, 0.869, 0.883], gunGrey: [1.021, 1.035, 1.043], matteBlack: [1.466, 1.458, 1.445] },
   beige: { roseGold: [0.973, 1.030, 1.042], brushedRoseGold: [1.004, 1.000, 1.027], champagne: [0.995, 1.024, 1.030],
-           chrome: [0.973, 0.941, 0.974], gunGrey: [1.034, 1.020, 1.027], matteBlack: [1.338, 1.342, 1.363] },
+           chrome: [0.954, 0.932, 0.963], gunGrey: [1.034, 1.020, 1.027], matteBlack: [1.338, 1.342, 1.363] },
   black: { roseGold: [0.787, 1.057, 1.197], brushedRoseGold: [0.760, 0.988, 1.144], champagne: [0.928, 1.014, 1.123],
-           chrome: [0.702, 0.697, 0.696], gunGrey: [1.049, 1.074, 1.074], matteBlack: [1.168, 1.148, 1.129] },
+           chrome: [0.716, 0.723, 0.725], gunGrey: [1.049, 1.074, 1.074], matteBlack: [1.168, 1.148, 1.129] },
 };
 const roomTint = fid => {
   const id = Object.keys(THEMES).find(k => THEMES[k] === THEME);
@@ -1561,7 +1561,7 @@ const METAL_TONE = {
    further: the row above shows what that costs. */
 /* SUPERSEDED FOR THE FIVE COLOURED FINISHES (2026-09-30) — see the note under
    this line. The history above is kept because it explains the pipeline. */
-const METAL_BASE = { chrome: 0xffffff, gunGrey: 0x4c4c4c, brushedGold: 0x6a3707, champagne: 0x906435, gold: 0xf4b357, polishedGold: 0xd88b26, roseGold: 0xff5c33, brushedRoseGold: 0xff6033, matteBlack: 0x0d0e0e };
+const METAL_BASE = { chrome: 0xf3f1ff, gunGrey: 0x4c4c4c, brushedGold: 0x6a3707, champagne: 0x906435, gold: 0xf4b357, polishedGold: 0xd88b26, roseGold: 0xff5c33, brushedRoseGold: 0xff6033, matteBlack: 0x0d0e0e };
 /* FINAL WORD, SAME DAY: "the colours should match the diverter exactly".
    So the target is the diverter AS IT PRINTS ON THE WALL, nothing else - not the
    catalogue spout, not a table. Every finish, spout (this row) and jet
@@ -1570,7 +1570,7 @@ const METAL_BASE = { chrome: 0xffffff, gunGrey: 0x4c4c4c, brushedGold: 0x6a3707,
    diverter's mid-band colour (ST-D5018, 4 views, 1 m), White room, every piece
    masked exactly by repainting it flat green for one frame:
                       diverter       spout          jet
-     chrome           224,223,226    218,218,218    225,224,226   (polished, see POLISHED)
+     chrome           224,223,226    223,223,222    223,222,224
      gun grey         158,158,158    158,158,158    158,158,158
      brushed bronze   197,176,145    197,175,145    197,176,144
      rose gold        229,177,149    227,177,150    229,177,149
@@ -1666,7 +1666,7 @@ const METAL_BASE = { chrome: 0xffffff, gunGrey: 0x4c4c4c, brushedGold: 0x6a3707,
    gold, champagne, brushed rose gold and gun grey move; matt black was within
    4 and chrome already sits on its own chrome spray face, so both stay. */
 const METAL_BASE_JET = { roseGold: 0xf35935, champagne: 0x8e6538, brushedRoseGold: 0xff6036,
-                         gunGrey: 0x4e4e4e, matteBlack: 0x131313, chrome: 0xc4bfd2 };
+                         gunGrey: 0x4e4e4e, matteBlack: 0x131313, chrome: 0xe0defc };
 const jetHex = (fid, fallback) => METAL_BASE_JET[fid] != null ? METAL_BASE_JET[fid] : fallback;
 /* How far fittingEnv's studio is pushed away from its own mean. See the note
    where it is applied: this is what stops every modelled fitting rendering flat. */
@@ -1768,7 +1768,11 @@ const envForMetal = (m, rough) => METAL_ENV_GAIN * artExposure() * (THEME && THE
    Measured with the piece repainted flat green for a mask, never by hiding it
    (hiding also removes the contact shadow, and that grey tile counts as metal). */
 const POLISHED = { roseGold: { rough: 0.12, gain: 1.95 },
-                   chrome:   { rough: 0.06, gain: 4.2, studio: "chrome" },
+                   /* chrome was here too (mirror + the "chrome" studio, gain 4.2) and was
+                      taken back out on 2026-11-30 at the client's request: its bold dark
+                      reflection bands were not wanted. Chrome is the satin, colour-matched
+                      chrome again (METAL_BASE 0xf3f1ff, jet 0xe0defc, ENV_TRIM 1.08). The
+                      "chrome" studio is kept below in case it is wanted back. */
                    /* the satin finishes keep their satin roughness but see the same
                       soft studio, so their faces shade like brushed metal instead of
                       reading as flat colour (2026-11-30, "fix chrome for the other
@@ -1820,7 +1824,7 @@ const polishedEnvI = fid => POLISHED[fid].gain * artExposure() *
   (THEME && THEME.metal != null ? THEME.metal : 1) * fittingEnvI() / 0.9;
 /* a finish whose base ran out of headroom before it matched the diverter takes a
    little more of the studio (see the table under METAL_BASE) */
-const ENV_TRIM = {};   // brushed rose gold and chrome are POLISHED now, which ignores this
+const ENV_TRIM = { chrome: 1.08 };   // satin chrome: its blue ran out of headroom before it matched the diverter
 /* put a metal material on the right studio + surface for its finish */
 /* A DIVERTER FACEPLATE IS SATIN, whatever the knobs are. A 620 mm flat mirror
    facing the camera reflects one patch of the studio - for polished chrome the
