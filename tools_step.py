@@ -61,6 +61,14 @@ JOBS = {
                   plate=("MB-Y4",), button=("010108",), dial=None, face_geom=(110.0, 4.0), through=True, curv=14, minsize=1.6),
     "d5012": dict(src="IMP DIV/df-6_asm.stp", keep_front=62.0, min_front=76.5, axes=(("x", 1), ("z", -1), ("y", 1)),
                   plate=("MB-6",), button=("010108",), dial=None, face_geom=(110.0, 4.0), through=True, curv=14, minsize=1.6),
+    # MANFRA (D5015 3 outlets = IMP DIV/snxa-yd3, D5016 4 = snxa-yd4): a 104 x 260 mm
+    # cover plate (SMB-YD3/4, front at z = 91), the push-button cluster on top
+    # (XAFK / FSFXT), the single lever hanging below the plate (2511-2). Seen from
+    # +z the CAD needs no turning: right = x, up = y, out = z.
+    "d5015": dict(src="IMP DIV/snxa-yd3_asm.stp", keep_front=88.0, min_front=89.5, axes=(("x", 1), ("y", 1), ("z", 1)),
+                  plate=("SMB",), button=("XAFK", "FSFXT"), dial=None, curv=16),
+    "d5016": dict(src="IMP DIV/snxa-yd4_asm.stp", keep_front=88.0, min_front=89.5, axes=(("x", 1), ("y", 1), ("z", 1)),
+                  plate=("SMB",), button=("XAFK", "FSFXT"), dial=None, curv=16),
 }
 AX = {"x": 0, "y": 1, "z": 2}
 
@@ -398,10 +406,47 @@ def twin_assets(code):
         o.save(os.path.join(od, base + ".png"), compress_level=6); o.save(os.path.join(od, base + ".webp"), quality=92, method=4)
         print("  twin", base, f"{(a > 128).mean() * 100:.2f}% ink")
 
+# MANFRA: the photo is the whole fitting to scale (plate + the lever hanging below
+# it), 105 x 310 mm. In photo fractions: the plate is the top 84%, the digital display
+# is x .224-.771 y .351-.467, the button cluster is centred (.5, .155) with a 25 mm
+# (0.24 W) face. The 3D cluster's box is 56 mm, so its decal is cut 28 mm round.
+MANFRA = {"ST-D5015": "d5015", "ST-D5016": "d5016"}
+
+def manfra_assets(code):
+    from PIL import Image, ImageDraw, ImageFilter
+    V, G = model_groups(MANFRA[code])
+    P = V[G == "plate"]; top = V[:, 1].max(); bot = V[:, 1].min()
+    plate_frac = (top - P[:, 1].min()) / (top - bot)          # 0.84
+    src = os.path.join(ROOT, "assets", "products")
+    for path in sorted(p for p in os.listdir(src) if p.startswith(code + "-") and p.endswith(".png")):
+        im = Image.open(os.path.join(src, path)).convert("RGBA")
+        im = im.crop(im.getchannel("A").point(lambda v: 255 if v > 128 else 0).getbbox())
+        W, H = im.size; base = path[:-4]
+        # plate print: the display, copied solid
+        pl = im.crop((0, 0, W, int(round(H * plate_frac))))
+        pw, ph = pl.size
+        a = Image.new("L", (pw, ph), 0)
+        x0, x1, y0, y1 = 0.224 * pw, 0.771 * pw, 0.351 * H, 0.467 * H
+        ImageDraw.Draw(a).rounded_rectangle((x0, y0, x1, y1), radius=0.012 * pw, fill=255)
+        pl.putalpha(a.filter(ImageFilter.GaussianBlur(1)))
+        od = os.path.join(src, "print"); os.makedirs(od, exist_ok=True)
+        pl.save(os.path.join(od, base + ".png"), compress_level=6); pl.save(os.path.join(od, base + ".webp"), quality=92, method=4)
+        # the button cluster's face
+        cx, cy, R = 0.5 * W, 0.155 * H, 0.2667 * W          # 28 mm box half-width
+        sq = im.crop((int(cx - R), int(cy - R), int(cx + R), int(cy + R))).resize((512, 512), Image.LANCZOS)
+        m = Image.new("L", (512, 512), 0); rr = 256 * 25 / 28
+        ImageDraw.Draw(m).ellipse((256 - rr, 256 - rr, 256 + rr, 256 + rr), fill=255)
+        sq.putalpha(m.filter(ImageFilter.GaussianBlur(1.5)))
+        od = os.path.join(src, "buttonface"); os.makedirs(od, exist_ok=True)
+        sq.save(os.path.join(od, base + ".png"), compress_level=6); sq.save(os.path.join(od, base + ".webp"), quality=92, method=4)
+        print("  manfra", base)
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     if args and args[0] == "print":
         for c in (args[1:] or PRINTS): prints(c)
+    elif args and args[0] == "manfra":
+        for c in (args[1:] or MANFRA): manfra_assets(c)
     elif args and args[0] == "twin":
         for c in (args[1:] or TWINS): twin_assets(c)
     elif args and args[0] == "dialface":

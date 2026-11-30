@@ -3922,6 +3922,8 @@ const VELTRO = url => Object.assign(AXORA(url, 0.26), { satin: ["button"], dialR
   decals: [{ on: "dialface", dir: "dialface", raw: true }] });
 const TWIN = url => Object.assign(AXORA(url, 0.20), { satin: ["button"],
   decals: [{ on: "dialface", dir: "dialface", raw: true }, { on: "dialface2", dir: "dialface2", raw: true }] });
+const MANFRA = url => Object.assign(AXORA(url, 0.105), {
+  decals: [{ on: "button", dir: "buttonface", raw: true }] });
 const MODEL_FOR_SKU = {
   "ST-BM-001": { url: "mixer-deck", axes: { front: [0, 0, 1], up: [0, 1, 0] }, fit: { axis: "y", size: 0.34 } },
   "ST-2F":   Object.assign({}, SQUARE_JET),
@@ -3949,6 +3951,12 @@ const MODEL_FOR_SKU = {
      arcs with "38", and every button's icon and ring. */
   "ST-D5011": TWIN("d5011"),
   "ST-D5012": TWIN("d5012"),
+  /* MANFRA, from IMP DIV/snxa-yd3 (D5015, 3 outlets) and snxa-yd4 (D5016, 4): a
+     105 x 260 mm cover plate with the single lever hanging below it, the push-button
+     cluster on top (its face - sectors and outlet icons - is the photo's own), and
+     the digital display ("38 C / 00:00") printed from the photo onto the plate. */
+  "ST-D5015": MANFRA("d5015"),
+  "ST-D5016": MANFRA("d5016"),
   "ST-SF":  Object.assign({}, SQUARE_JET, { hide: ["nubs"], decal: { on: "head" } }),
   "ST-DC":   Object.assign({}, SQUARE_JET, { hide: ["nubs"], decal: { on: "head" } }),
   // the round jet: no export in the RAR, so its body is built — flange, neck,
