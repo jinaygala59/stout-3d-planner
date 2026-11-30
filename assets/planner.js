@@ -667,7 +667,16 @@ const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preser
    finger and the phone getting hot while it stutters. Desktop is untouched.
    Applied in resize() as well as here, because a phone turned on its side is a
    new viewport and this used to be read once at load and never again. */
-const pixelCap = () => Math.min(window.devicePixelRatio, innerWidth <= 820 ? 1.6 : 2);
+/* SHARP WHEN STILL (2026-11-30, client: "the diverters look blurry, I want
+   ultra realistic"). The 1.6x cap above is right WHILE the camera moves, but
+   a client inspecting a fitting holds still, and on a 3x iPhone 1.6x is about
+   half the panel's sharpness: the print, the knob edges and every photo were
+   being rendered small and stretched. So the cap is only for motion: once
+   the view has been still for a few frames the canvas goes to the device's
+   full ratio (up to 3x) and stays there until the next drag. See loop(). */
+let sharpMode = false;
+const pixelCap = () => sharpMode ? Math.min(window.devicePixelRatio, 3)
+                                 : Math.min(window.devicePixelRatio, innerWidth <= 820 ? 1.6 : 2);
 renderer.setPixelRatio(pixelCap());
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -7563,8 +7572,23 @@ window.addEventListener("resize", resize);
 if (typeof ResizeObserver === "function") new ResizeObserver(resize).observe(holder);
 
 let started = false;
+/* motion tracking for SHARP WHEN STILL: the camera's matrix, any fly-in and any
+   placement pop count as motion; ~12 still frames (200 ms) switch to full
+   resolution, the first moving frame switches back. While sharp and still, the
+   room is redrawn every 3rd frame only, so the phone does not stay hot drawing
+   3x pixels of a picture that is not changing (a finish or room change still
+   shows within 50 ms). */
+let stillFrames = 0, frameNo = 0;
+const lastCam = new THREE.Matrix4();
+function setSharp(on) {
+  if (sharpMode === on) return;
+  sharpMode = on;
+  const cap = pixelCap();
+  if (renderer.getPixelRatio() !== cap) renderer.setPixelRatio(cap);
+}
 function loop() {
   requestAnimationFrame(loop);
+  frameNo++;
   if (camAnim) {
     camAnim.t = Math.min(1, camAnim.t + 0.06);
     const e = 1 - Math.pow(1 - camAnim.t, 3);
@@ -7578,6 +7602,12 @@ function loop() {
   stepBillboards();
   controls.update();
   paintDial(readOrbit().theta);   // dial follows drags, wall tabs and cursor-turn too
+  camera.updateMatrixWorld();
+  const moving = !!camAnim || pops.length > 0 || !camera.matrixWorld.equals(lastCam);
+  lastCam.copy(camera.matrixWorld);
+  if (moving) { stillFrames = 0; setSharp(false); }
+  else if (++stillFrames === 12) setSharp(true);
+  if (!moving && sharpMode && stillFrames > 12 && frameNo % 3) return;
   renderer.render(scene, camera);
   if (!started) { started = true; $("#loading").classList.add("hide"); }
 }
