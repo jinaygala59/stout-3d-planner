@@ -1833,6 +1833,7 @@ function surfaceFor(m, fid) {
   m.envMap = p ? studioEnv(p.studio) : fittingEnv();
   if (p) m.roughness = p.rough;
   if (m.userData.plateFace) m.roughness = PLATE_ROUGH;
+  if (m.userData.dialRough != null) m.roughness = m.userData.dialRough;
   m.envMapIntensity = p ? polishedEnvI(fid) : envForMetal(m.metalness, m.roughness) * m.userData.envTrim;
 }
 
@@ -3915,6 +3916,10 @@ const SQUARE_JET = { url: "jet-sq", axes: { front: [0, 0, 1], up: [0, 1, 0] },
 const AXORA = (url, width) => ({ url, axes: { front: [0, 0, 1], up: [0, 1, 0] },
   fit: { axis: "x", size: width, object: "plate" }, mount: { object: "plate" },
   decal: { on: "plate", dir: "print", raw: true }, plateRow: true });
+/* VELTRO: flat push pads wear the satin plate surface, the dial is brushed, and its
+   front carries the photo's own brushed dial face (assets/products/dialface/) */
+const VELTRO = url => Object.assign(AXORA(url, 0.26), { satin: ["button"], dialRough: 0.22,
+  decals: [{ on: "dialface", dir: "dialface", raw: true }] });
 const MODEL_FOR_SKU = {
   "ST-BM-001": { url: "mixer-deck", axes: { front: [0, 0, 1], up: [0, 1, 0] }, fit: { axis: "y", size: 0.34 } },
   "ST-2F":   Object.assign({}, SQUARE_JET),
@@ -3930,6 +3935,11 @@ const MODEL_FOR_SKU = {
   "ST-D5018": AXORA("d5018", 0.62),    // 6 outlets, factory file yd-at1-6f
   "ST-D5019": AXORA("d5019", 0.46),    // 4 outlets, yd-at1-4f
   "ST-D5020": AXORA("d5020", 0.38),    // 3 outlets, yd-at1-3f
+  /* VELTRO, from IMP DIV/cf1-6 and cf1-4 (drawn upright, mounted landscape - see
+     tools_step.py). The CAD plate is 260 x 128 mm; the 0.47 m in the cfg table
+     was an estimate off a room render, and the factory geometry wins. */
+  "ST-D5021": VELTRO("d5021"),    // 6 outlets: dial + six flush push pads
+  "ST-D5022": VELTRO("d5022"),    // 4 outlets
   "ST-SF":  Object.assign({}, SQUARE_JET, { hide: ["nubs"], decal: { on: "head" } }),
   "ST-DC":   Object.assign({}, SQUARE_JET, { hide: ["nubs"], decal: { on: "head" } }),
   // the round jet: no export in the RAR, so its body is built — flange, neck,
@@ -4039,7 +4049,16 @@ function modelInstance(model, spec, hex, rule, rough, fid) {
       plateMat.color.setHex(PLATE_BASE[fid] != null ? PLATE_BASE[fid] : metalHex(fid, hex));
       surfaceFor(plateMat, fid); paintMetal(plateMat, fid, plateMat.color);
     }
-    model.traverse(o => { if (o.isMesh) { o.material = (plateMat && o.name === "plate") ? plateMat : mat; o.userData.metal = true; } });
+    // `satin`: further parts that wear the satin plate surface - VELTRO's flat push
+    // pads, which as polished mirrors reflected one dark patch of the studio and went
+    // charcoal head-on. `dialRough`: a brushed dial, between mirror and satin.
+    const satin = new Set(["plate"].concat(spec.satin || []));
+    let dialMat = null;
+    if (spec.dialRough != null) { dialMat = mat.clone(); dialMat.userData = Object.assign({}, mat.userData, { dialRough: spec.dialRough });
+      dialMat.roughness = spec.dialRough; }
+    model.traverse(o => { if (!o.isMesh) return;
+      o.material = (plateMat && satin.has(o.name)) ? plateMat : (dialMat && (o.name === "dial" || o.name === "dialface")) ? dialMat : mat;
+      o.userData.metal = true; });
   }
   /* NO cast shadows. Tried: the key light sits high on the room's right, so a
      jet on the right wall threw a metre-long smear of itself onto the LEFT wall
@@ -4187,10 +4206,15 @@ const faceArt = (product, fid, dir) => {
   return p.replace("assets/products/", `assets/products/${dir || "face"}/`);
 };
 function applyDecals(holder, product, fid, spec) {
-  if (!spec.decal) return;
+  // `decals` adds more after the first (VELTRO: the photo's brushed dial face on the 3D dial)
+  [spec.decal].concat(spec.decals || []).filter(Boolean).forEach((dec, i) => applyDecal(holder, product, fid, dec, i));
+}
+function applyDecal(holder, product, fid, dec, idx) {
+  const spec = { decal: dec };
+  const tag = idx ? "faceDecal" + idx : "faceDecal";
   const path = faceArt(product, fid, spec.decal.dir); if (!path) return;
   const old = [];
-  holder.traverse(o => { if (o.name === "faceDecal") old.push(o); });
+  holder.traverse(o => { if (o.name === tag) old.push(o); });
   const oldTex = old.length ? old[0].material.map : null;
   old.forEach(o => { o.parent.remove(o); o.geometry.dispose(); o.material.dispose(); });
   if (oldTex) oldTex.dispose();
@@ -4225,7 +4249,7 @@ function applyDecals(holder, product, fid, spec) {
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }));
     artMaterial(m.material); m.material.color.setScalar(artExposure());
-    m.name = "faceDecal"; m.userData.own = true;          // ours to dispose, unlike the shared model geometry
+    m.name = tag; m.userData.own = true;          // ours to dispose, unlike the shared model geometry
     m.position.set((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, b.max.z + 0.0006);
     inst.add(m);
   });

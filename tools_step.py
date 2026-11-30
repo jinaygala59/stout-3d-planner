@@ -38,7 +38,26 @@ JOBS = {
                   drop=("FX-CS", "S1S01", "AG-F3", "TL-AG")),
     "d5020": dict(src="DIVERTOR/yd-at1-3f_asm.stp", keep_front=12.0, min_front=24.0,
                   drop=("FX-CS", "S1S01", "AG-F3", "TL-AG")),
+    # VELTRO (D5021 6 outlets / D5022 4): drawn standing up (130 x 260), mounted
+    # landscape - matched against the photo, the dial's pin is at the top when the
+    # CAD is turned 90 deg clockwise. Faceplate MB1-*, flush push pads AJ-*, the
+    # rest in front of the plate is the dial stack. Plate face at y = 100.
+    "d5021": dict(src="IMP DIV/cf1-6_asm.stp", keep_front=86.0, min_front=97.0,
+                  axes=(("z", 1), ("x", -1), ("y", 1)), plate=("MB",), button=("AJ",), dial=None, drop=("FX-CS",),
+                  face=("SL-TY60",)),
+    "d5022": dict(src="IMP DIV/cf1-4_asm.stp", keep_front=86.0, min_front=97.0,
+                  axes=(("z", 1), ("x", -1), ("y", 1)), plate=("MB",), button=("AJ",), dial=None, drop=("FX-CS",),
+                  face=("SL-TY60",)),
 }
+AX = {"x": 0, "y": 1, "z": 2}
+
+def classify_rules(job, name):
+    """per-job prefixes: plate / button; everything else kept is the dial stack"""
+    n = (name or "").upper()
+    if job.get("face") and n.startswith(job["face"]): return "dialface"   # the dial's front: gets the photo's brushed face
+    if n.startswith(job["plate"]): return "plate"
+    if n.startswith(job["button"]): return "button"
+    return "dial"
 
 def classify(name, bb):
     """plate / dial / button, from the part name and where it sits. In the D-series
@@ -62,9 +81,10 @@ def export(key):
     for d, t in gmsh.model.getEntities(3):
         bb = gmsh.model.getBoundingBox(d, t)
         nm = gmsh.model.getEntityName(d, t).split("/")[-1]
-        if bb[4] <= job["min_front"] or nm.upper().startswith(job["drop"]):
+        out_ax = AX[job.get("axes", (None, None, ("y", 1)))[2][0]]
+        if bb[3 + out_ax] <= job["min_front"] or (job.get("drop") and nm.upper().startswith(job["drop"])):
             drop.append((d, t)); continue
-        keep[t] = classify(nm, bb)
+        keep[t] = classify_rules(job, nm) if "plate" in job else classify(nm, bb)
     gmsh.model.occ.remove(drop, recursive=True)
     gmsh.model.occ.synchronize()
     gmsh.option.setNumber("Mesh.MeshSizeFromCurvature", 10)   # segments per full turn
@@ -97,20 +117,30 @@ def export(key):
             g[0].append(xyz); g[1].append(nrm); g[2].append(tris + g[3]); g[3] += len(xyz)
     gmsh.finalize()
 
-    # mm, (x, y=depth, z=height) -> m, (x, y=up, z=out); centre on the plate
+    # mm, file axes -> m, (right, up, out of the wall); centred on the kept parts,
+    # the plate's back at 0. AXORA files: right = x, up = z, out = y.
     lines = [f"# {key} - from the factory STEP ({job['src']}) by tools_step.py"]
+    axes = job.get("axes", (("x", 1), ("z", 1), ("y", 1)))
     allv = np.concatenate([np.concatenate(g[0]) for g in groups.values()])
-    cx = (allv[:, 0].min() + allv[:, 0].max()) / 2; cz = (allv[:, 2].min() + allv[:, 2].max()) / 2
-    back = job["keep_front"]
+    def remap(a3, centre=True):
+        cols = []
+        for k, (ax, sg) in enumerate(axes):
+            c = a3[:, AX[ax]] * sg
+            if centre and k < 2:
+                ref = allv[:, AX[ax]] * sg; c = c - (ref.min() + ref.max()) / 2
+            if centre and k == 2: c = c - job["keep_front"] * sg
+            cols.append(c)
+        return np.stack(cols, 1)
+    flip = np.linalg.det(np.array([[sg if AX[ax] == j else 0 for j in range(3)] for ax, sg in axes])) > 0
     vb = 1
-    for kind in ("plate", "dial", "button", "trim"):
+    for kind in ("plate", "dial", "dialface", "button", "trim"):
         if kind not in groups: continue
         v = np.concatenate(groups[kind][0]); n = np.concatenate(groups[kind][1]); t = np.concatenate(groups[kind][2])
-        V = np.stack([v[:, 0] - cx, v[:, 2] - cz, v[:, 1] - back], 1) / 1000.0
-        N = np.stack([n[:, 0], n[:, 2], n[:, 1]], 1)
+        V = remap(v) / 1000.0
+        N = remap(n, centre=False)
         N /= np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)
-        # the axis swap mirrors handedness: flip winding back
-        t = t[:, [0, 2, 1]]
+        # a mirroring axis map reverses handedness: flip winding back
+        if not flip: t = t[:, [0, 2, 1]]
         lines.append(f"o {kind}")
         lines += [f"v {a:.4f} {b:.4f} {c:.4f}" for a, b, c in V]
         lines += [f"vn {a:.2f} {b:.2f} {c:.2f}" for a, b, c in N]
@@ -131,7 +161,17 @@ def export(key):
 # strongly coloured, inside tight zones around each marking - the photo also draws
 # the dial and knobs in three-quarter view, and none of that may come across.
 # which model each SKU's print is laid out from
-PRINTS = {"ST-D5018": "d5018", "ST-D5019": "d5019", "ST-D5020": "d5020"}
+PRINTS = {"ST-D5018": "d5018", "ST-D5019": "d5019", "ST-D5020": "d5020",
+          "ST-D5021": "d5021", "ST-D5022": "d5022"}
+# designs whose photo is already square-on and IS the plate: zones as photo
+# fractions (x0, x1, y0, y1). VELTRO: an icon in the middle of each push pad, the
+# red/blue line and temperature above the dial, the eco-stop arc to its lower right.
+VELTRO = dict(z=[(0.04, 0.33, 0.10, 0.90), (0.67, 0.96, 0.10, 0.90), (0.33, 0.67, 0.10, 0.19),
+                 (0.55, 0.67, 0.55, 0.86)],
+              knob=(0.488, 0.50, 0.15, 0.31),               # the drawn dial, generously
+              cut=[(0.46, 0.53, 0.185, 0.30),                # the dial's pin, under the temperature
+                   (0.46, 0.535, 0.70, 1.0)])                # the lever rod below (it is 3D now)
+ZONES = {"ST-D5021": VELTRO, "ST-D5022": VELTRO}
 
 def layout(key):
     """plate extent, dial centre and cell seams (metres) from an exported model"""
@@ -150,6 +190,7 @@ def layout(key):
 
 def prints(code):
     from PIL import Image, ImageFilter
+    if code in ZONES: return prints_zoned(code)
     p0, p1, dx, seams = layout(PRINTS[code])
     Wm = p1 - p0
     u = lambda mm: mm / 1000.0 / Wm                 # mm from the plate's left edge -> photo fraction
@@ -199,9 +240,75 @@ def prints(code):
         o.save(os.path.join(out, base + ".webp"), quality=92, method=4)
         print("  print", base, f"{(a > 128).mean() * 100:.2f}% ink")
 
+def ink_alpha(rgb, zone, W, H, extra_seams=()):
+    """the marks inside `zone`: local-contrast ink + true red/blue; long straight
+    lines (pad gaps, cell seams) are the 3D model's own and are dropped"""
+    from PIL import Image, ImageFilter
+    L = rgb @ [.2126, .7152, .0722]
+    mx, mn = rgb.max(2), rgb.min(2); sat = (mx - mn) / np.maximum(mx, 1)
+    Li = Image.fromarray(L.clip(0, 255).astype(np.uint8))
+    bgL = np.asarray(Li.resize((max(1, W // 4), max(1, H // 4))).filter(ImageFilter.MedianFilter(9)).resize((W, H), Image.BILINEAR)).astype(float)
+    dev = np.abs(L - bgL)
+    zone = zone.copy()
+    for c in list(np.where((dev > 25).mean(0) > 0.35)[0]) + list(extra_seams):
+        zone[:, max(0, c - int(0.006 * W)):c + int(0.006 * W) + 1] = False
+    for r in np.where((dev > 25).mean(1) > 0.5)[0]:             # horizontal pad gaps (they cross most of the width)
+        zone[max(0, r - int(0.008 * H)):r + int(0.008 * H) + 1, :] = False
+    ink = np.clip((dev - 40) / 50, 0, 1)
+    r_, g_, b_ = rgb[..., 0], rgb[..., 1], rgb[..., 2]
+    red = (r_ > 1.8 * g_) & (r_ > 1.8 * b_) & (r_ > 90)
+    blue = (b_ > 1.5 * r_) & (b_ > 1.2 * g_) & (b_ > 90)
+    col = np.clip((sat - 0.45) / 0.2, 0, 1) * (red | blue)
+    return (np.maximum(ink, col) * zone * 255).astype(np.uint8)
+
+def prints_zoned(code):
+    from PIL import Image
+    src = os.path.join(ROOT, "assets", "products")
+    out = os.path.join(src, "print"); os.makedirs(out, exist_ok=True)
+    for path in sorted(p for p in os.listdir(src) if p.startswith(code + "-") and p.endswith(".png")):
+        im = Image.open(os.path.join(src, path)).convert("RGBA")
+        # crop to the plate (the cut-out's alpha), so the photo IS the plate
+        im = im.crop(im.getchannel("A").point(lambda v: 255 if v > 128 else 0).getbbox())
+        W, H = im.size; rgb = np.asarray(im)[..., :3].astype(float)
+        X, Y = np.meshgrid(np.arange(W) / W, np.arange(H) / H)
+        zone = np.zeros((H, W), bool)
+        Z = ZONES[code]
+        for x0, x1, y0, y1 in Z["z"]: zone |= (X > x0) & (X < x1) & (Y > y0) & (Y < y1)
+        if "knob" in Z:
+            kx, ky, rx, ry = Z["knob"]; zone &= ((X - kx) / rx) ** 2 + ((Y - ky) / ry) ** 2 > 1
+        for x0, x1, y0, y1 in Z.get("cut", []): zone &= ~((X > x0) & (X < x1) & (Y > y0) & (Y < y1))
+        a = ink_alpha(rgb, zone, W, H)
+        o = Image.fromarray(np.dstack([rgb.astype(np.uint8), a])); base = path[:-4]
+        o.save(os.path.join(out, base + ".png"), compress_level=6)
+        o.save(os.path.join(out, base + ".webp"), quality=92, method=4)
+        print("  print", base, f"{(a > 128).mean() * 100:.2f}% ink")
+
+# the dial's brushed front, cut round out of the square-on photo: centre and radius
+# as fractions of the plate-cropped photo's width/height (radius in width units)
+DIALFACE = {"ST-D5021": (0.488, 0.50, 0.100), "ST-D5022": (0.488, 0.50, 0.100)}
+
+def dialfaces(code):
+    from PIL import Image, ImageDraw, ImageFilter
+    cx, cy, r = DIALFACE[code]
+    src = os.path.join(ROOT, "assets", "products")
+    out = os.path.join(src, "dialface"); os.makedirs(out, exist_ok=True)
+    for path in sorted(p for p in os.listdir(src) if p.startswith(code + "-") and p.endswith(".png")):
+        im = Image.open(os.path.join(src, path)).convert("RGBA")
+        im = im.crop(im.getchannel("A").point(lambda v: 255 if v > 128 else 0).getbbox())
+        W, H = im.size; R = r * W
+        sq = im.crop((int(cx * W - R), int(cy * H - R), int(cx * W + R), int(cy * H + R))).resize((512, 512), Image.LANCZOS)
+        m = Image.new("L", (512, 512), 0); ImageDraw.Draw(m).ellipse((6, 6, 506, 506), fill=255)
+        sq.putalpha(m.filter(ImageFilter.GaussianBlur(2)))
+        base = path[:-4]
+        sq.save(os.path.join(out, base + ".png"), compress_level=6)
+        sq.save(os.path.join(out, base + ".webp"), quality=92, method=4)
+        print("  dialface", base)
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     if args and args[0] == "print":
         for c in (args[1:] or PRINTS): prints(c)
+    elif args and args[0] == "dialface":
+        for c in (args[1:] or DIALFACE): dialfaces(c)
     else:
         for k in (args or JOBS): export(k)
