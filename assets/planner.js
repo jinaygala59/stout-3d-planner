@@ -4016,6 +4016,13 @@ const MODEL_FOR_SKU = {
   "ST-WM-002": { url: "mixer-wall", axes: { front: [0, 0, 1], up: [0, 1, 0] },
                  fit: { axis: "x", size: 0.20, object: "plate" }, mount: { object: "plate" } },
 };
+/* DIVERTERS ARE PHOTOS AGAIN (2026-11-30, client): the CAD-built 3D diverters
+   above went live this afternoon and the client asked for the diverters "as they
+   were this morning" - the photographed plates. The specs, models and decals are
+   kept; set DIVERTERS_3D = true to bring them back. Spouts, jets and showers are
+   unaffected (they were 3D before today). */
+const DIVERTERS_3D = false;
+if (!DIVERTERS_3D) Object.keys(MODEL_FOR_SKU).forEach(k => { if (/^ST-D50/.test(k)) delete MODEL_FOR_SKU[k]; });
 /* MODEL_WALL_YROT is GONE. It was a second copy of the per-wall Euler table,
    for the OBJ path only, and a third copy lived in cutoutFallback. All three
    are replaced by installQuat, which derives the rotation from the surface
