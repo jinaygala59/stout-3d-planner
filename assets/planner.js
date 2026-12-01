@@ -3285,7 +3285,11 @@ function extrudeCutout(mesh, map, w, h, depth, hex, faceZ, opts = {}) {
   // The "solid" is a stack of alpha-tested copies, so what matters is the SPACING
   // between them, not the count: 8 layers was fine over 2 cm and shows daylight
   // stripes over 8. Keep them ~4 mm apart however deep the body runs.
-  const layers = Math.max(8, Math.ceil(depth / 0.004)), step = depth / layers;
+  /* 4 mm still showed as separate slices once a client flew in close and turned
+     the room (2026-12-01: a hand shower's head read as a stack of discs, and the
+     ceiling plates' edges as louvres). 1.2 mm closes the gaps at any distance the
+     camera can reach; capped so a deep ceiling plate does not cost 100 planes. */
+  const layers = Math.min(56, Math.max(8, Math.ceil(depth / 0.0012))), step = depth / layers;
   /* THE SIDE IS THE PHOTOGRAPH'S OWN EDGE, DARKENED — NOT A TINT ON IT
      (2026-09-30). Each layer used to multiply the artwork by the finish's metal
      base under the room's lights. The artwork already IS the finish, so that
@@ -3509,11 +3513,14 @@ function hoseTexture() {
   const c = document.createElement("canvas"); c.width = 16; c.height = 4;
   const g = c.getContext("2d");
   const grad = g.createLinearGradient(0, 0, 16, 0);
-  grad.addColorStop(0.00, "#3a3a3a");   // groove shadow between coils
-  grad.addColorStop(0.18, "#8f8f8f");
+  /* Shallow grooves (2026-12-01): at #3a the grooves were near-black and,
+     multiplied by a coloured finish, a rose gold hose read as a striped tail.
+     A real spiral hose is a fine, even shimmer; the bump does the relief. */
+  grad.addColorStop(0.00, "#8c8c8c");   // groove between coils
+  grad.addColorStop(0.25, "#c2c2c2");
   grad.addColorStop(0.50, "#fdfdfd");   // polished crest of the coil
-  grad.addColorStop(0.82, "#8f8f8f");
-  grad.addColorStop(1.00, "#3a3a3a");
+  grad.addColorStop(0.75, "#c2c2c2");
+  grad.addColorStop(1.00, "#8c8c8c");
   g.fillStyle = grad; g.fillRect(0, 0, 16, 4);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
@@ -3640,10 +3647,10 @@ function handShowerRig(hex, width, hh, img) {
   /* One rib per hose-and-a-half, not per hose-thickness. At the old pitch the
      ribs were tighter than the tube is thick and the whole thing read as a
      coil spring rather than a braided hose. */
-  const coils = Math.max(18, Math.round(curve.getLength() / (r * 2.6)));
+  const coils = Math.max(40, Math.round(curve.getLength() / (r * 1.1)));   // a fine spiral, not bands
   coilTex.repeat.set(coils, 1);
   const hose = new THREE.Mesh(tube, new THREE.MeshStandardMaterial({
-    color: hex, map: coilTex, bumpMap: coilTex, bumpScale: r * 0.16,
+    color: hex, map: coilTex, bumpMap: coilTex, bumpScale: r * 0.08,
     metalness: 1.0, roughness: 0.24, envMapIntensity: 1.25,
   }));
   hose.userData.metal = true; g.add(hose);
