@@ -53,7 +53,7 @@ def recolor(src, f):
         # but big; where the grey covers most of a ~1%-wide neighbourhood, leave it
         big = H.blur(low, 0.012 * max(src.size))
         nz = (low * np.clip((0.45 - big) / 0.15, 0, 1))[..., None]
-        grey = 0.20 if f == "matteBlack" else 0.30 * ty
+        grey = 0.34 if f == "matteBlack" else 0.30 * ty   # black: a clearly lighter silicone nozzle
         out = out * (1 - nz) + grey * nz
     im = Image.fromarray((np.dstack([H.l2s(out), a[..., 3]]) * 255).round().astype(np.uint8))
     return H.calibrate(im, f)
