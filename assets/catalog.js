@@ -693,7 +693,7 @@ const RAW_PRODUCTS = [
    2026-11-28 everything 3: every photo re-made at ~1600-2048 px (Real-ESRGAN, or
    the Drive original where it is the same shot), its colour baked to the finish's
    catalogue tone, and the ceiling plates' dark ring evened out (tools_hires.py). */
-const ART_REV = { "rain-shower": "5", "thermostatic": "4", "diverter": "4",
+const ART_REV = { "rain-shower": "6", "thermostatic": "4", "diverter": "4",
                   "bath-spout": "5", "hand-shower": "5", "body-jet": "6" };
 function buildProducts() {
   const byCat = {};
