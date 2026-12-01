@@ -135,6 +135,30 @@ def even_light(img, keep=0.15, rad=0.03):
     return Image.fromarray((np.dstack([l2s(out), al]) * 255).round().astype(np.uint8))
 
 
+# ---------------------------------------------------------------- detail
+# Real-ESRGAN reads low-contrast fine detail as noise and paints it out: on the
+# ceiling plates the whole rain-nozzle grid, the mist rails and the jet rings
+# vanished (2026-12-01, client: "every colour is merged ... the nozzles, the LED,
+# nothing is properly visible"), so a 2-, 3- and 4-function shower all read as
+# the same blank plate. The fix keeps the model's large-scale tone and swaps its
+# fine detail for the ORIGINAL photograph's (Lanczos-enlarged high-pass, radius
+# ~1.2% of the long side), lifted 1.8x so the functions read from the floor. A
+# band ~1 radius inside the silhouette keeps the model's pixels, or the swap
+# draws a light halo round the plate.
+# Chrome needs 3.2x: its plate prints near-white (#dfdee1) and the nozzles are
+# white-on-white, so at 1.8x the silver plates still read blank (client, same day).
+DETAIL_GAIN = {"chrome": 3.2}
+def restore_detail(master, cur, gain=1.8):
+    m = np.asarray(master.convert("RGBA")).astype(np.float64)
+    lz = np.asarray(cur.convert("RGBA").resize(master.size, Image.LANCZOS)).astype(np.float64)
+    r = 0.012 * max(master.size)
+    gb = lambda x: np.dstack([blur(x[..., c], r) for c in range(3)])
+    low_m, hp = gb(m[..., :3]), lz[..., :3] - gb(lz[..., :3])
+    inside = blur((m[..., 3] > 127).astype(np.float64), r * 0.8)
+    w = np.clip((inside - 0.92) / 0.08, 0, 1)[..., None]
+    out = m[..., :3] * (1 - w) + (low_m + gain * hp) * w
+    return Image.fromarray(np.dstack([out.clip(0, 255), m[..., 3]]).round().astype(np.uint8))
+
 # ---------------------------------------------------------------- upscale
 _model = None
 def esrgan(rgb_u8):
@@ -358,7 +382,8 @@ def main(only):
             ar0 = cur.width / cur.height      # same framing, so nothing moves on the wall
             if abs(master.width / master.height - ar0) / ar0 > 0.005:
                 master = master.resize((master.width, round(master.width / ar0)), Image.LANCZOS)
-            if code in tools_vignette.CODES:  # ceiling plates: even light, rebuild corners
+            if code in tools_vignette.CODES:  # ceiling plates: nozzles back, even light, rebuild corners
+                if how == "esrgan x4": master = restore_detail(master, cur, DETAIL_GAIN.get(f, 1.8))
                 r = tools_vignette.clean(even_light(master))
                 if r: master = r[0]
             master = calibrate(master, f)
