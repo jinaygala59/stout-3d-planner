@@ -1694,6 +1694,20 @@ const srgbHexToLinear = hex => {
   const f = v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
   return new THREE.Color(f(c.r), f(c.g), f(c.b)).getHex();
 };
+/* HAND SHOWERS WEAR THEIR 28 NOV METAL (2026-12-01, client: put the hand
+   showers back as they were before this week). The bracket, hose and wall union
+   keep the colour row and per-room studio level they had in build 7b82bc3,
+   instead of the rows re-solved since onto the diverter. */
+const HS_LEGACY_BASE = { chrome: 0xe7ecff, gunGrey: 0x525359, brushedGold: 0x6a3707, champagne: 0x8e6940, gold: 0xf4b357,
+                         polishedGold: 0xd88b26, roseGold: 0xc96643, brushedRoseGold: 0xec7949, matteBlack: 0x0e0e0e };
+const HS_LEGACY_ROOM = { white: 1, black: 1, grey: 0.85, beige: 0.90 };
+const hsHex = (fid, product) => product && product.catId === "hand-shower" && HS_LEGACY_BASE[fid] != null
+  ? HS_LEGACY_BASE[fid] : finishHex(fid, product);
+const hsEnvRatio = () => {
+  const id = Object.keys(THEMES).find(k => THEMES[k] === THEME);
+  const now = THEME && THEME.metal != null ? THEME.metal : 1;
+  return (HS_LEGACY_ROOM[id] != null ? HS_LEGACY_ROOM[id] : 1) / now;
+};
 const metalHex = (fid, fallback) => METAL_BASE[fid] != null ? METAL_BASE[fid]
   : METAL_TONE[fid] != null ? srgbHexToLinear(METAL_TONE[fid]) : fallback;
 
@@ -3123,6 +3137,7 @@ function exposeArtwork(root) {
     if (o.material && o.material.userData && o.material.userData.fittingEnv)
       o.material.envMapIntensity = o.material.userData.polished ? polishedEnvI(o.material.userData.polished)
         : o.material.userData.metalFinish ? envForMetal(o.material.metalness, o.material.roughness) * (o.material.userData.envTrim || 1)
+            * (o.material.userData.legacyMetal ? hsEnvRatio() : 1)
         : fittingEnvI();
     const a = o.material && o.material.userData && o.material.userData.artwork;
     if (!a) return;
@@ -4582,7 +4597,7 @@ function placeProduct(product, finishId, wall, frame, opts) {
         // a BARE handset floats — build it the bracket, outlet and hose it needs.
         // `ownRig` marks the SKUs whose photograph already has all three.
         const old = mesh.getObjectByName("hsRig"); if (old) mesh.remove(old);
-        mesh.add(handShowerRig(finishHex(finishId, product), width, width * ar, img));
+        mesh.add(handShowerRig(hsHex(finishId, product), width, width * ar, img));
       }
       if (wall === "counter") {
         gotDepth = true;
@@ -4643,7 +4658,7 @@ function placeProduct(product, finishId, wall, frame, opts) {
            what this note is about, and not against today's table. Applies to every
            billboarded category: spouts, wall taps, health faucets, basin mixers. */
         reliefFace(mesh);
-        if (sinkFor(wall)) mesh.add(wallBoss(finishHex(finishId, product), width, cfg, width * ar));
+        if (sinkFor(wall)) mesh.add(wallBoss(hsHex(finishId, product), width, cfg, width * ar));
         const rec0 = placed.get(uid); if (rec0) rec0.halfW = width / 2;
       }
       /* NOTHING GAVE IT DEPTH. A wall cutout that none of the branches above
@@ -4664,7 +4679,11 @@ function placeProduct(product, finishId, wall, frame, opts) {
         mesh.remove(rim);
         extrudeCutout(mesh, mesh.material.map, width, width * ar, d + sinkFor(wall),
                       finishHex(finishId, product), d, { legacy: product.catId === "hand-shower" });
-        if (sinkFor(wall)) mesh.add(wallBoss(finishHex(finishId, product), width, cfg, width * ar));
+        if (sinkFor(wall)) mesh.add(wallBoss(hsHex(finishId, product), width, cfg, width * ar));
+      }
+      if (product.catId === "hand-shower") {       // its bracket, hose and union take the 28 Nov studio level (HS_LEGACY_ROOM)
+        mesh.traverse(o => { if (o.material && o.material.userData && o.material.userData.metalFinish) o.material.userData.legacyMetal = true; });
+        exposeArtwork(mesh);
       }
       // grounding: without this every fitting reads as pasted onto the tile
       if (wall !== "ceiling" && wall !== "counter") addContactShadow(mesh, width, width * ar);
@@ -5152,7 +5171,7 @@ function changeFinish(uid, fid, commit) {
     oldRims.forEach(t => t && t.dispose());
     // the extruded side prints the artwork too, so it takes the new finish print
     exposeArtwork(rec.mesh);
-    const hex = finishHex(fid, rec.product);
+    const hex = hsHex(fid, rec.product);   // hand showers keep their 28 Nov metal
     const housing = rec.mesh.getObjectByName("housing");
     if (housing) housing.material.color.setHex(hex);
     // recolour procedural metal parts (hose, arm, extrusion layers), keeping the
