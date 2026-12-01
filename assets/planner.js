@@ -3295,7 +3295,11 @@ function extrudeCutout(mesh, map, w, h, depth, hex, faceZ, opts = {}) {
      the room (2026-12-01: a hand shower's head read as a stack of discs, and the
      ceiling plates' edges as louvres). 1.2 mm closes the gaps at any distance the
      camera can reach; capped so a deep ceiling plate does not cost 100 planes. */
-  const layers = Math.min(56, Math.max(8, Math.ceil(depth / 0.0012))), step = depth / layers;
+  /* HAND SHOWERS ARE BUILT AS THEY WERE (2026-12-01, client: "undo the changes
+     made on the handshowers, make them as they were before"): 4 mm layers and
+     the photograph on every layer, back included. opts.legacy carries it. */
+  const layers = opts.legacy ? Math.max(8, Math.ceil(depth / 0.004))
+                             : Math.min(56, Math.max(8, Math.ceil(depth / 0.0012))), step = depth / layers;
   /* THE SIDE IS THE PHOTOGRAPH'S OWN EDGE, DARKENED — NOT A TINT ON IT
      (2026-09-30). Each layer used to multiply the artwork by the finish's metal
      base under the room's lights. The artwork already IS the finish, so that
@@ -3314,7 +3318,7 @@ function extrudeCutout(mesh, map, w, h, depth, hex, faceZ, opts = {}) {
        silhouette in the finish's own edge colour, like the back of a real
        handset, and as the layer nearest a camera behind the piece it hides the
        photo layers in front of it. */
-    const back = i === layers && !opts.flat;
+    const back = i === layers && !opts.flat && !opts.legacy;
     const shade = back ? 0.9 : 1 - darken * (i / layers); // deeper layers go darker
     const mat = new THREE.MeshBasicMaterial({ map: back ? rimTexture(map, true) : rimMap, alphaTest: 0.45, side: THREE.DoubleSide, toneMapped: false });   // hard cut on purpose: a dozen stacked layers each dithering its own coverage turned the side into speckle
     artMaterial(mat);
@@ -3527,14 +3531,11 @@ function hoseTexture() {
   const c = document.createElement("canvas"); c.width = 16; c.height = 4;
   const g = c.getContext("2d");
   const grad = g.createLinearGradient(0, 0, 16, 0);
-  /* Shallow grooves (2026-12-01): at #3a the grooves were near-black and,
-     multiplied by a coloured finish, a rose gold hose read as a striped tail.
-     A real spiral hose is a fine, even shimmer; the bump does the relief. */
-  grad.addColorStop(0.00, "#8c8c8c");   // groove between coils
-  grad.addColorStop(0.25, "#c2c2c2");
+  grad.addColorStop(0.00, "#3a3a3a");   // groove shadow between coils
+  grad.addColorStop(0.18, "#8f8f8f");
   grad.addColorStop(0.50, "#fdfdfd");   // polished crest of the coil
-  grad.addColorStop(0.75, "#c2c2c2");
-  grad.addColorStop(1.00, "#8c8c8c");
+  grad.addColorStop(0.82, "#8f8f8f");
+  grad.addColorStop(1.00, "#3a3a3a");
   g.fillStyle = grad; g.fillRect(0, 0, 16, 4);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = THREE.RepeatWrapping; t.wrapT = THREE.RepeatWrapping;
@@ -3661,10 +3662,10 @@ function handShowerRig(hex, width, hh, img) {
   /* One rib per hose-and-a-half, not per hose-thickness. At the old pitch the
      ribs were tighter than the tube is thick and the whole thing read as a
      coil spring rather than a braided hose. */
-  const coils = Math.max(40, Math.round(curve.getLength() / (r * 1.1)));   // a fine spiral, not bands
+  const coils = Math.max(18, Math.round(curve.getLength() / (r * 2.6)));
   coilTex.repeat.set(coils, 1);
   const hose = new THREE.Mesh(tube, new THREE.MeshStandardMaterial({
-    color: hex, map: coilTex, bumpMap: coilTex, bumpScale: r * 0.08,
+    color: hex, map: coilTex, bumpMap: coilTex, bumpScale: r * 0.16,
     metalness: 1.0, roughness: 0.24, envMapIntensity: 1.25,
   }));
   hose.userData.metal = true; g.add(hose);
@@ -4612,7 +4613,7 @@ function placeProduct(product, finishId, wall, frame, opts) {
         const d = proud - OFF;
         mesh.geometry.translate(0, 0, d);
         mesh.remove(rim);                                   // the extrusion IS the rim now
-        extrudeCutout(mesh, mesh.material.map, width, width * ar, d + sinkFor(wall), finishHex(finishId, product), d);
+        extrudeCutout(mesh, mesh.material.map, width, width * ar, d + sinkFor(wall), finishHex(finishId, product), d, { legacy: product.catId === "hand-shower" });
         reliefFace(mesh);                                   // dial and buttons catch the light
         // ...and let it into the wall instead of leaving it sitting on it
         // the loaded Image, not the texture: seamTexture reads pixels, and this is
@@ -4626,7 +4627,7 @@ function placeProduct(product, finishId, wall, frame, opts) {
         const d = 0.018;
         mesh.geometry.translate(0, 0, d);
         mesh.remove(rim);
-        extrudeCutout(mesh, mesh.material.map, width, width * ar, d, finishHex(finishId, product), d);
+        extrudeCutout(mesh, mesh.material.map, width, width * ar, d, finishHex(finishId, product), d, { legacy: product.catId === "hand-shower" });
         /* AND THE SAME LIGHT THE TRIM PLATE ALREADY GETS.
            A billboarded fitting kept a flat, unlit face while the trim beside it
            and every modelled jet were lit, so one finish reached the wall as
@@ -4662,7 +4663,7 @@ function placeProduct(product, finishId, wall, frame, opts) {
         mesh.geometry.translate(0, 0, d);
         mesh.remove(rim);
         extrudeCutout(mesh, mesh.material.map, width, width * ar, d + sinkFor(wall),
-                      finishHex(finishId, product), d);
+                      finishHex(finishId, product), d, { legacy: product.catId === "hand-shower" });
         if (sinkFor(wall)) mesh.add(wallBoss(finishHex(finishId, product), width, cfg, width * ar));
       }
       // grounding: without this every fitting reads as pasted onto the tile
