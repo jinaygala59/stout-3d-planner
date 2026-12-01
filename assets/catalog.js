@@ -694,7 +694,7 @@ const RAW_PRODUCTS = [
    the Drive original where it is the same shot), its colour baked to the finish's
    catalogue tone, and the ceiling plates' dark ring evened out (tools_hires.py). */
 const ART_REV = { "rain-shower": "5", "thermostatic": "4", "diverter": "4",
-                  "bath-spout": "4", "hand-shower": "4", "body-jet": "4" };
+                  "bath-spout": "4", "hand-shower": "5", "body-jet": "5" };
 function buildProducts() {
   const byCat = {};
   CATEGORIES.forEach(c => (byCat[c.id] = []));
