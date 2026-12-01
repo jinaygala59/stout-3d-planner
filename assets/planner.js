@@ -3244,7 +3244,7 @@ function wallBoss(hex, width, cfg, height) {
    filled with the plate's own average colour: the same silhouette, so the rim
    still follows a hex plate's shape, and no detail to smear. It shares the
    photo's userData, so the finish print (tint) reaches it unchanged. */
-function rimTexture(src) {
+function rimTexture(src, sheen = false) {
   const t = new THREE.CanvasTexture(mkCanvas(2, 2));
   t.encoding = src.encoding; t.anisotropy = src.anisotropy;
   t.userData = src.userData;
@@ -3270,6 +3270,12 @@ function rimTexture(src) {
       x.globalCompositeOperation = "source-in";
       x.fillStyle = `rgb(${(r / n) | 0},${(g / n) | 0},${(b / n) | 0})`;
       x.fillRect(0, 0, W, H);
+      if (sheen) {   // the back of a handset: a soft highlight up top, falling off to the edge, so it reads as a rounded shell
+        x.globalCompositeOperation = "source-atop";
+        const gr = x.createRadialGradient(W * 0.45, H * 0.28, 0, W * 0.5, H * 0.45, Math.max(W, H) * 0.62);
+        gr.addColorStop(0, "rgba(255,255,255,0.30)"); gr.addColorStop(0.55, "rgba(255,255,255,0.06)"); gr.addColorStop(1, "rgba(0,0,0,0.28)");
+        x.fillStyle = gr; x.fillRect(0, 0, W, H);
+      }
     }
     t.image = c; t.needsUpdate = true;
   };
@@ -3302,14 +3308,22 @@ function extrudeCutout(mesh, map, w, h, depth, hex, faceZ, opts = {}) {
      `shade` steps it darker with depth, which is what reads as a solid edge.
      Unlit and not tone mapped, like the relief face it sits behind. */
   for (let i = 1; i <= layers; i++) {
-    const shade = 1 - darken * (i / layers);               // deeper layers go darker
-    const mat = new THREE.MeshBasicMaterial({ map: rimMap, alphaTest: 0.45, side: THREE.DoubleSide, toneMapped: false });   // hard cut on purpose: a dozen stacked layers each dithering its own coverage turned the side into speckle
+    /* THE BACK IS PLAIN METAL (2026-12-01, client: "front and back are seen to
+       be the same"). Every layer printed the photograph, so from behind a hand
+       shower showed its spray face again. The last layer now prints only the
+       silhouette in the finish's own edge colour, like the back of a real
+       handset, and as the layer nearest a camera behind the piece it hides the
+       photo layers in front of it. */
+    const back = i === layers && !opts.flat;
+    const shade = back ? 0.9 : 1 - darken * (i / layers); // deeper layers go darker
+    const mat = new THREE.MeshBasicMaterial({ map: back ? rimTexture(map, true) : rimMap, alphaTest: 0.45, side: THREE.DoubleSide, toneMapped: false });   // hard cut on purpose: a dozen stacked layers each dithering its own coverage turned the side into speckle
     artMaterial(mat);
     mat.userData.artwork.color = shade;                     // exposeMaterial prints shade x room x finish tint
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
     m.position.z = faceZ - i * step;
     m.userData.shade = shade;
-    if (opts.flat) m.userData.rimSrc = map;                 // a finish swap rebuilds it from the new photo
+    if (opts.flat || back) m.userData.rimSrc = map;         // a finish swap rebuilds it from the new photo
+    if (back) m.userData.rimSheen = true;
     g.add(m);
   }
   exposeArtwork(g);
@@ -5122,8 +5136,8 @@ function changeFinish(uid, fid, commit) {
     let rim = null; const oldRims = new Set();
     rec.mesh.traverse(o => {
       if (o.material && o.userData.rimSrc === old) {         // a ceiling plate's flat rim: rebuild it from the new photo
-        if (!rim) rim = rimTexture(next);
-        oldRims.add(o.material.map); o.material.map = rim; o.userData.rimSrc = next; o.material.needsUpdate = true;
+        const fresh = o.userData.rimSheen ? rimTexture(next, true) : (rim || (rim = rimTexture(next)));
+        oldRims.add(o.material.map); o.material.map = fresh; o.userData.rimSrc = next; o.material.needsUpdate = true;
         return;
       }
       if (!o.material || o.material.map !== old) return;
