@@ -21,6 +21,10 @@ SOURCE = {
     "ST-C1001": "roseGold", "ST-C1002": "roseGold", "ST-C1003": "chrome",
     "ST-C1004": "chrome",   "ST-C1008": "roseGold", "ST-C1010": "roseGold",
     "ST-C1019": "chrome",   "ST-C1020": "chrome",   "ST-HEX1": "chrome",
+    # added 2026-12-01 after the client found C1012 Brushed Bronze still blank:
+    # brushed rose gold is the one finish of these five with crisp nozzles
+    "ST-C1011": "brushedRoseGold", "ST-C1012": "brushedRoseGold", "ST-C1013": "brushedRoseGold",
+    "ST-C1014": "brushedRoseGold", "ST-C1015": "brushedRoseGold",
 }
 LUM = np.array([.2126, .7152, .0722])
 
@@ -37,12 +41,27 @@ def recolor(src, f):
     if f == "matteBlack":   # black holes vanish in a black plate; STOUT's own black photos show light silicone nozzles
         hole = 1 - w
         out = out * (1 - hole) + 0.22 * hole
+    # A COLOURED source (brushed rose gold) has GREY silicone nozzles on an orange
+    # plate: the same brightness, so a brightness-only recolour loses them. Find
+    # them by their missing colour instead and print them as nozzles: dark grey
+    # on a light plate, light grey on matte black.
+    rgb = a[..., :3]
+    sat = (rgb.max(2) - rgb.min(2)) / np.maximum(rgb.max(2), 1e-3)
+    if np.median(sat[m]) > 0.25:
+        low = np.clip((0.22 - sat) / 0.10, 0, 1) * (a[..., 3] > 0.5)
+        # only SMALL grey features are nozzles: the waterfall blades are grey too,
+        # but big; where the grey covers most of a ~1%-wide neighbourhood, leave it
+        big = H.blur(low, 0.012 * max(src.size))
+        nz = (low * np.clip((0.45 - big) / 0.15, 0, 1))[..., None]
+        grey = 0.20 if f == "matteBlack" else 0.30 * ty
+        out = out * (1 - nz) + grey * nz
     im = Image.fromarray((np.dstack([H.l2s(out), a[..., 3]]) * 255).round().astype(np.uint8))
     return H.calibrate(im, f)
 
-def main(dry=None):
+def main(dry=None, only=None):
     rows = H.offered()
     for code, sf in SOURCE.items():
+        if only and code not in only: continue
         src = Image.open(os.path.join(H.PROD, f"{code}-{sf}.png")).convert("RGBA")
         for f in sorted(rows[code][1]):
             if f == sf: continue
@@ -52,4 +71,5 @@ def main(dry=None):
             print(code, f, "<-", sf, flush=True)
 
 if __name__ == "__main__":
-    main(sys.argv[2] if len(sys.argv) > 2 and sys.argv[1] == "--dry" else None)
+    dry = sys.argv[2] if len(sys.argv) > 2 and sys.argv[1] == "--dry" else None
+    main(dry, set(a for a in sys.argv[1:] if a.startswith("ST-")) or None)

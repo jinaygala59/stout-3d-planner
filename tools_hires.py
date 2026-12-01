@@ -60,7 +60,8 @@ FINISH_NAME = {"Chrome": "chrome", "Gun Grey": "gunGrey", "Brushed Bronze": "cha
                "Brushed Rose Gold": "brushedRoseGold", "Matt Black": "matteBlack"}
 # Drive originals that ARE the current photograph at full size (verified, see above).
 # D5004/D5009/D5010/D5017 originals are different shots or crops - not used.
-KEY_WHITE = set()   # see ALPHA_FROM: keying by colour punched holes through white-chrome levers
+KEY_WHITE = {("ST-C1005", "chrome"), ("ST-C1006", "chrome")}   # 2026-12-01: these two ceiling plates came on their studio white and sat on the ceiling as white squares
+KEY_LEVEL = {"ST-C1006": 240}   # its plate edge is nearly studio white; a lower cut eats a corner
 # A cut-out that arrived WITH its studio background, but is the same render as a
 # sister finish: take the sister's silhouette. ST-D5017 rose gold is the chrome
 # render plus white padding (its content box is exactly the chrome file's 143x331).
@@ -203,12 +204,12 @@ def upscale4(im):
 
 
 # ---------------------------------------------------------------- sources
-def key_white(im):
+def key_white(im, level=225):
     """Studio background -> transparent: flood from the border through near-white,
     low-chroma pixels, then feather one pixel."""
     a = np.asarray(im.convert("RGBA")).astype(np.int32)
     rgb = a[..., :3]; mx, mn = rgb.max(2), rgb.min(2)
-    bg_like = (mn > 225) & (mx - mn < 18)
+    bg_like = (mn > level) & (mx - mn < 18)
     H, W = bg_like.shape; seen = np.zeros_like(bg_like)
     stack = [(y, x) for y in range(H) for x in (0, W - 1)] + [(y, x) for x in range(W) for y in (0, H - 1)]
     while stack:
@@ -371,7 +372,7 @@ def main(only):
             if base in done and not FORCE: continue
             cur = git_png(f"assets/products/{base}.png")
             if cur is None: print("  no committed photo:", base); continue
-            if (code, f) in KEY_WHITE: cur = key_white(cur)
+            if (code, f) in KEY_WHITE: cur = key_white(cur, KEY_LEVEL.get(code, 225))
             cur = fill_holes(cur)        # before ALPHA_FROM: the holes are only visible in the original alpha
             if (code, f) in ALPHA_FROM: cur = alpha_from(cur, git_png(f"assets/products/{code}-{ALPHA_FROM[(code, f)]}.png"))
             cur = decontaminate(cur)
