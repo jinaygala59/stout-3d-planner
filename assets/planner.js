@@ -1694,19 +1694,31 @@ const srgbHexToLinear = hex => {
   const f = v => v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
   return new THREE.Color(f(c.r), f(c.g), f(c.b)).getHex();
 };
-/* HAND SHOWERS WEAR THEIR 28 NOV METAL (2026-12-01, client: put the hand
-   showers back as they were before this week). The bracket, hose and wall union
-   keep the colour row and per-room studio level they had in build 7b82bc3,
-   instead of the rows re-solved since onto the diverter. */
-const HS_LEGACY_BASE = { chrome: 0xe7ecff, gunGrey: 0x525359, brushedGold: 0x6a3707, champagne: 0x8e6940, gold: 0xf4b357,
-                         polishedGold: 0xd88b26, roseGold: 0xc96643, brushedRoseGold: 0xec7949, matteBlack: 0x0e0e0e };
-const HS_LEGACY_ROOM = { white: 1, black: 1, grey: 0.85, beige: 0.90 };
+/* HAND SHOWERS LOOK AS THEY DID ON 23 SEPT (build 212231d) — the client's pick
+   on 2026-12-01 after seeing every earlier version side by side. Three things
+   from that build, for hand showers only:
+     - the bracket, hose and wall union use its METAL_BASE row and its studio
+       level, which did not yet follow the room's art exposure (hsEnvRatio);
+     - the photograph is printed to its ART_TONE row (HS_ART_TONE), which is
+       what gave the spray face its cooler grey;
+     - the head's depth is the lit, metal-tinted stack of that build
+       (extrudeCutout opts.legacy23). */
+const HS_LEGACY_BASE = { chrome: 0xd9e4ef, gunGrey: 0x26272b, brushedGold: 0x6a3707, champagne: 0x6d4d2c, gold: 0xf4b357,
+                         polishedGold: 0xd88b26, roseGold: 0xcf4b2b, brushedRoseGold: 0xbc4422, matteBlack: 0x151617 };
+const HS_ART_TONE = { chrome: 0xd5d6d6, gunGrey: 0x8e8e8e, brushedGold: 0xb08847, champagne: 0xbeac93, gold: 0xe8d8b7,
+                      polishedGold: 0xd9bd74, roseGold: 0xe7beaa, brushedRoseGold: 0xdda78a, matteBlack: 0x5f5f5f };
 const hsHex = (fid, product) => product && product.catId === "hand-shower" && HS_LEGACY_BASE[fid] != null
   ? HS_LEGACY_BASE[fid] : finishHex(fid, product);
-const hsEnvRatio = () => {
-  const id = Object.keys(THEMES).find(k => THEMES[k] === THEME);
-  const now = THEME && THEME.metal != null ? THEME.metal : 1;
-  return (HS_LEGACY_ROOM[id] != null ? HS_LEGACY_ROOM[id] : 1) / now;
+const hsEnvRatio = () => 1 / (artExposure() * (THEME && THEME.metal != null ? THEME.metal : 1));
+let _hsArtRe = null;
+const isHandShowerArt = path => {
+  if (!_hsArtRe) {
+    const list = typeof PRODUCTS === "undefined" ? [] : PRODUCTS["hand-shower"] || [];   // PRODUCTS is keyed by category
+    const codes = list
+      .map(p => (p.art || p.code).replace(/[^\w-]/g, ""));
+    _hsArtRe = codes.length ? new RegExp("/(" + codes.join("|") + ")-") : /$^/;
+  }
+  return _hsArtRe.test(path);
 };
 const metalHex = (fid, fallback) => METAL_BASE[fid] != null ? METAL_BASE[fid]
   : METAL_TONE[fid] != null ? srgbHexToLinear(METAL_TONE[fid]) : fallback;
@@ -2924,6 +2936,7 @@ function finishTexture(path, fid) {
   const t = texLoader.load(path, fid ? () => normaliseArtwork(t, fid) : undefined);
   t.encoding = THREE.sRGBEncoding; t.anisotropy = maxAniso;
   t.userData = t.userData || {};            // r128 textures have none of their own; the finish print rides here
+  if (isHandShowerArt(path)) t.userData.hsLegacy = true;   // printed to the 23 Sept tone (HS_ART_TONE)
   return t;
 }
 
@@ -3055,7 +3068,8 @@ function clampTint(raw) {
   return raw.map(r => b * Math.min(CHROMA_HI, Math.max(CHROMA_LO, r / s)));
 }
 function normaliseArtwork(tex, fid) {
-  const target = artTone(fid), img = tex.image;
+  const target = tex.userData && tex.userData.hsLegacy && HS_ART_TONE[fid] != null
+    ? [16, 8, 0].map(sh => srgbToLin(((HS_ART_TONE[fid] >> sh) & 255) / 255)) : artTone(fid), img = tex.image;
   if (!target || !img || !img.width) return;
   let px;
   try { px = artPixels(img); } catch (e) { return; }   // a cross-origin image cannot be read; leave it as shot
@@ -3326,6 +3340,21 @@ function extrudeCutout(mesh, map, w, h, depth, hex, faceZ, opts = {}) {
      through the same room exposure and finish print (artMaterial), and only
      `shade` steps it darker with depth, which is what reads as a solid edge.
      Unlit and not tone mapped, like the relief face it sits behind. */
+  if (opts.legacy23) {                                      // hand showers: the 23 Sept stack, lit and metal-tinted
+    for (let i = 1; i <= layers; i++) {
+      const shade = 1 - 0.55 * (i / layers);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({
+        map, alphaTest: 0.45, side: THREE.DoubleSide,
+        color: new THREE.Color(hex).multiplyScalar(shade),
+        metalness: 0.8, roughness: 0.38, envMapIntensity: 1.05,
+      }));
+      m.position.z = faceZ - i * step;
+      m.userData.metal = true; m.userData.shade = shade;
+      g.add(m);
+    }
+    mesh.add(g);
+    return;
+  }
   for (let i = 1; i <= layers; i++) {
     /* THE BACK IS PLAIN METAL (2026-12-01, client: "front and back are seen to
        be the same"). Every layer printed the photograph, so from behind a hand
@@ -4628,7 +4657,7 @@ function placeProduct(product, finishId, wall, frame, opts) {
         const d = proud - OFF;
         mesh.geometry.translate(0, 0, d);
         mesh.remove(rim);                                   // the extrusion IS the rim now
-        extrudeCutout(mesh, mesh.material.map, width, width * ar, d + sinkFor(wall), finishHex(finishId, product), d, { legacy: product.catId === "hand-shower" });
+        extrudeCutout(mesh, mesh.material.map, width, width * ar, d + sinkFor(wall), hsHex(finishId, product), d, { legacy: product.catId === "hand-shower", legacy23: product.catId === "hand-shower" });
         reliefFace(mesh);                                   // dial and buttons catch the light
         // ...and let it into the wall instead of leaving it sitting on it
         // the loaded Image, not the texture: seamTexture reads pixels, and this is
@@ -4642,7 +4671,7 @@ function placeProduct(product, finishId, wall, frame, opts) {
         const d = 0.018;
         mesh.geometry.translate(0, 0, d);
         mesh.remove(rim);
-        extrudeCutout(mesh, mesh.material.map, width, width * ar, d, finishHex(finishId, product), d, { legacy: product.catId === "hand-shower" });
+        extrudeCutout(mesh, mesh.material.map, width, width * ar, d, hsHex(finishId, product), d, { legacy: product.catId === "hand-shower", legacy23: product.catId === "hand-shower" });
         /* AND THE SAME LIGHT THE TRIM PLATE ALREADY GETS.
            A billboarded fitting kept a flat, unlit face while the trim beside it
            and every modelled jet were lit, so one finish reached the wall as
@@ -4678,7 +4707,7 @@ function placeProduct(product, finishId, wall, frame, opts) {
         mesh.geometry.translate(0, 0, d);
         mesh.remove(rim);
         extrudeCutout(mesh, mesh.material.map, width, width * ar, d + sinkFor(wall),
-                      finishHex(finishId, product), d, { legacy: product.catId === "hand-shower" });
+                      hsHex(finishId, product), d, { legacy: product.catId === "hand-shower", legacy23: product.catId === "hand-shower" });
         if (sinkFor(wall)) mesh.add(wallBoss(hsHex(finishId, product), width, cfg, width * ar));
       }
       if (product.catId === "hand-shower") {       // its bracket, hose and union take the 28 Nov studio level (HS_LEGACY_ROOM)
