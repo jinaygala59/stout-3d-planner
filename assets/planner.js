@@ -3273,7 +3273,7 @@ function wallBoss(hex, width, cfg, height) {
    filled with the plate's own average colour: the same silhouette, so the rim
    still follows a hex plate's shape, and no detail to smear. It shares the
    photo's userData, so the finish print (tint) reaches it unchanged. */
-function rimTexture(src, sheen = false) {
+function rimTexture(src, sheen = false, fill = null) {
   const t = new THREE.CanvasTexture(mkCanvas(2, 2));
   t.encoding = src.encoding; t.anisotropy = src.anisotropy;
   t.userData = src.userData;
@@ -3297,7 +3297,7 @@ function rimTexture(src, sheen = false) {
     }
     if (n) {
       x.globalCompositeOperation = "source-in";
-      x.fillStyle = `rgb(${(r / n) | 0},${(g / n) | 0},${(b / n) | 0})`;
+      x.fillStyle = fill || `rgb(${(r / n) | 0},${(g / n) | 0},${(b / n) | 0})`;
       x.fillRect(0, 0, W, H);
       if (sheen) {   // the back of a handset: a soft highlight up top, falling off to the edge, so it reads as a rounded shell
         x.globalCompositeOperation = "source-atop";
@@ -3341,15 +3341,23 @@ function extrudeCutout(mesh, map, w, h, depth, hex, faceZ, opts = {}) {
      `shade` steps it darker with depth, which is what reads as a solid edge.
      Unlit and not tone mapped, like the relief face it sits behind. */
   if (opts.legacy23) {                                      // hand showers: the 23 Sept stack, lit and metal-tinted
-    for (let i = 1; i <= layers; i++) {
-      const shade = 1 - 0.55 * (i / layers);
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({
-        map, alphaTest: 0.45, side: THREE.DoubleSide,
-        color: new THREE.Color(hex).multiplyScalar(shade),
-        metalness: 0.8, roughness: 0.38, envMapIntensity: 1.05,
-      }));
-      m.position.z = faceZ - i * step;
-      m.userData.metal = true; m.userData.shade = shade;
+    /* ...but packed 1.2 mm apart (2026-12-01, client: "the side part doesn't
+       look good"): at 4 mm the side showed as separate copper rings. Same
+       colour and fall-off as 23 Sept, now one continuous edge. */
+    /* The side is the rim's OWN metal, not the spray-face photo tinted copper:
+       printed through the photo, the grey nozzle plate turned the side a muddy
+       brown. rimTexture fills the silhouette with the head's outer-edge colour;
+       the layers are lit like 23 Sept and fall off gently toward the wall. */
+    const n = Math.min(56, Math.max(8, Math.ceil(depth / 0.0012))), st = depth / n;
+    const rim = rimTexture(map, false, "#ffffff");          // the silhouette only, in white: the colour is the metal's
+    for (let i = 1; i <= n; i++) {
+      const shade = 1 - 0.35 * (i / n);
+      const mat = metalMat(hex, 0.3);                       // the same metal as the bracket beside it
+      mat.map = rim; mat.alphaTest = 0.45; mat.side = THREE.DoubleSide;
+      mat.color.multiplyScalar(shade);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+      m.position.z = faceZ - i * st;
+      m.userData.metal = true; m.userData.shade = shade;    // a finish change recolours it with the bracket
       g.add(m);
     }
     mesh.add(g);
