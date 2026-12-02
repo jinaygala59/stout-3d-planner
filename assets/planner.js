@@ -4102,7 +4102,7 @@ if (!DIVERTERS_3D) Object.keys(MODEL_FOR_SKU).forEach(k => { if (/^ST-D50/.test(
    instead of the spout-plain export - side by side the photo read as the real
    product and the model did not. Both go together, so they still hang at the same
    angle (the 2026-09-16 note above). Set SPOUTS_3D = true to bring the models back. */
-const SPOUTS_3D = false;
+const SPOUTS_3D = true;   // 2026-12-02 (later): client asked for the spouts back as they were - the 3D models
 if (!SPOUTS_3D) { delete MODEL_FOR_SKU["ST-PLAIN"]; delete MODEL_FOR_SKU["ST-BUTTON"]; }
 /* MODEL_WALL_YROT is GONE. It was a second copy of the per-wall Euler table,
    for the OBJ path only, and a third copy lived in cutoutFallback. All three

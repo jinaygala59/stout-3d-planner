@@ -16,7 +16,9 @@ SRC = os.path.join(ROOT, "_hires", "drive-png2")
 PREFIX = {"BUTTON SPOUT": "ST-BUTTON", "PLAIN SPOUT": "ST-PLAIN", "SHOWER ARM": "ST-SARM"}
 # ST-D5017: the Drive holds only its brushed rose gold, on a narrower plate than the
 # other five finishes, so it would read as a different product. Kept on its old art.
-SKIP = {"ST-D5017"}
+# The spouts (ST-PLAIN, ST-BUTTON, ST-SARM) went live with these photos on 2026-12-02
+# and the client had them put back as they were the same day.
+SKIP = {"ST-D5017", "ST-PLAIN", "ST-BUTTON", "ST-SARM"}
 LONG = {"diverter": 2048, "thermostatic": 2048, "bath-spout": 1600}
 
 def offered():
