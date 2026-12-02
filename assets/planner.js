@@ -4097,6 +4097,13 @@ const MODEL_FOR_SKU = {
    unaffected (they were 3D before today). */
 const DIVERTERS_3D = false;
 if (!DIVERTERS_3D) Object.keys(MODEL_FOR_SKU).forEach(k => { if (/^ST-D50/.test(k)) delete MODEL_FOR_SKU[k]; });
+/* SPOUTS ARE PHOTOS TOO (2026-12-02, client approved): the plain and button
+   spouts now show the client's real studio photographs from the Drive (tools_drive_real2.py)
+   instead of the spout-plain export - side by side the photo read as the real
+   product and the model did not. Both go together, so they still hang at the same
+   angle (the 2026-09-16 note above). Set SPOUTS_3D = true to bring the models back. */
+const SPOUTS_3D = false;
+if (!SPOUTS_3D) { delete MODEL_FOR_SKU["ST-PLAIN"]; delete MODEL_FOR_SKU["ST-BUTTON"]; }
 /* MODEL_WALL_YROT is GONE. It was a second copy of the per-wall Euler table,
    for the OBJ path only, and a third copy lived in cutoutFallback. All three
    are replaced by installQuat, which derives the rotation from the surface
