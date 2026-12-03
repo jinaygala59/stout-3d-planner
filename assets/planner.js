@@ -1858,6 +1858,16 @@ const JET_SURFACE = { chrome: { rough: 0.3, gain: 1.65, studio: "jet", color: 0x
 /* the rubber nozzles of the Dual jet: dark on every finish, as photographed */
 const JET_NUB = { matteBlack: 0x55575e };
 const jetNubHex = fid => JET_NUB[fid] != null ? JET_NUB[fid] : 0x30323a;
+/* "mirror" is the dancing jet's (2026-12-03, "these don't look real"). The factory
+   photographs are mirror-polished: bright faces, hard dark reflections round the
+   cone, ball and nut. Soft-boxes above, dark flags only WELL ABOVE the horizon (so a
+   flat face seen head-on, which mirrors the horizon, never shows one as a band) and
+   a floor that falls away dark. */
+STUDIOS.mirror = { grad: [[0, 0.22], [0.40, 0.24], [0.43, 0.72], [0.57, 0.60], [0.62, 0.30], [1, 0.14]],   // a bright card round the horizon, dark above and below it
+                   rects: [[0.02, 0.10, 0.17, 0.27, 1], [0.27, 0.06, 0.19, 0.31, 1], [0.54, 0.10, 0.16, 0.27, 1], [0.78, 0.06, 0.18, 0.31, 1],   // big soft-boxes with dark gaps between
+                           [0, 0, 1, 0.04, 0.9]] };
+const DANCING_SURFACE = { chrome:   { rough: 0.05, gain: 1.6, studio: "mirror", color: 0xeeeef4 },
+                          roseGold: { rough: 0.06, gain: 2.3, studio: "mirror" } };
 const _studioEnv = {};
 function studioEnv(kind = "soft") {
   if (_studioEnv[kind]) return _studioEnv[kind];
@@ -1898,7 +1908,7 @@ const PLATE_ROUGH = 0.34;
 const PLATE_BASE = { chrome: 0xf5f2ff, gunGrey: 0x525358, champagne: 0x6c5340,
                      roseGold: 0xee6545, brushedRoseGold: 0xff6942, matteBlack: 0x151516 };
 function surfaceFor(m, fid) {
-  const js = m.userData.jetPlate && fid && JET_SURFACE[fid];
+  const js = fid && (m.userData.surfaces ? m.userData.surfaces[fid] : (m.userData.jetPlate && JET_SURFACE[fid]));
   const p = js || (!m.userData.plateFace && fid && POLISHED[fid]);
   m.userData.polished = p ? fid : null;
   m.userData.polishGain = p ? p.gain : null;
@@ -4084,7 +4094,14 @@ const MODEL_FOR_SKU = {
   "ST-D5015": MANFRA("d5015"),
   "ST-D5016": MANFRA("d5016"),
   "ST-SF":  Object.assign({}, SQUARE_JET, { hide: ["nubs"], decal: { on: "head", relief: 1.6 } }),
-  "ST-DC":   Object.assign({}, SQUARE_JET, { hide: ["nubs"], decal: { on: "head", relief: 1.15, reliefLight: 0.3 } }),
+  /* THE DANCING JET IS ITS OWN BODY (2026-12-03, client sent the factory photos:
+     "the dancing body jets are totally different, fix them"). It wore the shared
+     square block with a metal face; the real one is a rounded-square head with a
+     BLACK round insert and three black cups with white tips, on a cone, a ball
+     joint, a hex nut and a barrel off a smaller square plate. Built in metres by
+     buildDancingJet. Same 100 mm head and much the same depth as before, mounted
+     square to the wall like the other three. */
+  "ST-DC":   { proc: "dancingJet", mount: { object: "plate" }, set: "jets" },
   // the round jet: no export in the RAR, so its body is built — flange, neck,
   // ball, head — at the proportions of its own render, and wears its own face
   "ST-3F":    { proc: "roundJet", mount: { object: "plate" }, decal: { on: "head" }, set: "jets" },
@@ -4341,6 +4358,58 @@ function addModelPart(inst, kind, mat) {
   return g;
 }
 
+/* ST-DC off the factory photographs (chrome and rose gold, three-quarter view).
+   Front is +z, the plate's back on z = 0. Metal parts are jet-plate metal, so they
+   take METAL_BASE_JET / JET_SURFACE and follow a finish swap; the insert, cups and
+   tips are black and white on every finish, as photographed. */
+function buildDancingJet(hex, fid) {
+  const g = new THREE.Group();
+  const metal = () => {
+    const m = metalMat(hex, finishRough(fid), fid);
+    m.userData.jetPlate = true; m.userData.surfaces = DANCING_SURFACE;
+    const own = m.userData.metalBase ? m.userData.metalBase.getHex() : m.color.getHex();
+    m.color.setHex(jetHex(fid, own));
+    surfaceFor(m, fid);
+    if (DANCING_SURFACE[fid] && DANCING_SURFACE[fid].color != null) m.color.setHex(DANCING_SURFACE[fid].color);
+    paintMetal(m, fid, m.color);
+    return m;
+  };
+  const M = metal();
+  const add = (geo, mat, name, z, lie) => { const o = new THREE.Mesh(geo, mat); if (name) o.name = name;
+    if (lie) o.rotation.x = Math.PI / 2;      // a cylinder's axis (y) onto the fitting's axis (z); its top faces the room
+    o.position.z = z; if (mat === M) o.userData.metal = true; g.add(o); return o; };
+  const plain = (color, rough) => new THREE.MeshStandardMaterial({ color, metalness: 0, roughness: rough,
+    envMap: fittingEnv(), envMapIntensity: 0.35 });
+  const PL = 0.086, PT = 0.008;                                   // wall plate: square, sharp, thin
+  add(new THREE.BoxGeometry(PL, PL, PT), M, "plate", PT / 2);
+  let z = PT;
+  add(new THREE.CylinderGeometry(0.0175, 0.0175, 0.022, 36), M, "neck", z + 0.011, true); z += 0.022;   // barrel
+  add(new THREE.CylinderGeometry(0.0215, 0.0215, 0.008, 6), M, "nut", z + 0.004, true); z += 0.008;     // hex nut
+  add(new THREE.SphereGeometry(0.0125, 28, 18), M, "ball", z + 0.007); z += 0.012;                       // ball joint
+  add(new THREE.CylinderGeometry(0.036, 0.0105, 0.024, 40), M, "cone", z + 0.012, true); z += 0.024;     // flares to the head
+  // the head: a rounded square slab
+  const HW = 0.100, HT = 0.012, R = 0.015, h = HW / 2, sh = new THREE.Shape();
+  sh.moveTo(-h + R, -h); sh.lineTo(h - R, -h); sh.quadraticCurveTo(h, -h, h, -h + R);
+  sh.lineTo(h, h - R); sh.quadraticCurveTo(h, h, h - R, h); sh.lineTo(-h + R, h);
+  sh.quadraticCurveTo(-h, h, -h, h - R); sh.lineTo(-h, -h + R); sh.quadraticCurveTo(-h, -h, -h + R, -h);
+  const BV = 0.003;
+  add(new THREE.ExtrudeGeometry(sh, { depth: HT - 2 * BV, bevelEnabled: true, bevelThickness: BV, bevelSize: BV,
+    bevelSegments: 6, curveSegments: 16 }), M, "head", z + BV);
+  z += HT;
+  // the black insert and its three cups, white tips showing
+  const black = plain(0x0a0a0b, 0.3), cup = plain(0x050506, 0.22), white = plain(0xf1f1ef, 0.4);
+  black.envMapIntensity = cup.envMapIntensity = 0.45;
+  add(new THREE.CylinderGeometry(0.0405, 0.0405, 0.0012, 64), black, "insert", z + 0.0004, true);
+  [[150, 0.0185], [30, 0.0185], [270, 0.0185]].forEach(([deg, r]) => {
+    const a = deg * Math.PI / 180, x = Math.cos(a) * r, y = Math.sin(a) * r;
+    const rim = add(new THREE.CylinderGeometry(0.0098, 0.0125, 0.0045, 32), cup, "cup", z + 0.0028, true);
+    const well = add(new THREE.CylinderGeometry(0.0062, 0.0062, 0.0006, 28), plain(0x050505, 0.7), "well", z + 0.0054, true);
+    const tip = add(new THREE.CylinderGeometry(0.0034, 0.0038, 0.0034, 20), white, "tip", z + 0.0058, true);
+    [rim, well, tip].forEach(o => o.position.set(x, y, o.position.z));
+  });
+  return g;
+}
+
 /* the procedural bodies — only where the RAR has no export for the form */
 function buildProcBody(kind, hex, fid) {
   if (kind === "roundJet") {
@@ -4349,6 +4418,7 @@ function buildProcBody(kind, hex, fid) {
     return buildBodyJet(hex, 0.16, { round: true, face: false, plateW: 0.062, headW: 0.078,
                                      headD: 0.040, neckR: 0.013, neckD: 0.040, fid });
   }
+  if (kind === "dancingJet") return buildDancingJet(hex, fid);
   throw new Error("unknown procedural body " + kind);
 }
 
@@ -5258,8 +5328,9 @@ function changeFinish(uid, fid, commit) {
         o.material.roughness = finishRough(fid) * 0.8;
         o.material.metalness = finishMetal(fid);
         surfaceFor(o.material, fid);       // a POLISHED finish swaps in the studio and a mirror surface
-        if (o.material.userData.jetPlate && JET_SURFACE[fid] && JET_SURFACE[fid].color != null && o.userData.shade == null) {
-          o.material.color.setHex(JET_SURFACE[fid].color); paintMetal(o.material, fid, o.material.color); }
+        const sf = (o.material.userData.surfaces || (o.material.userData.jetPlate ? JET_SURFACE : {}))[fid];
+        if (sf && sf.color != null && o.userData.shade == null) {
+          o.material.color.setHex(sf.color); paintMetal(o.material, fid, o.material.color); }
         else paintMetal(o.material, fid, null);   // noRoomTint may have changed with the finish
         o.material.needsUpdate = true;
       }
