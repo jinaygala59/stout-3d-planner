@@ -1284,7 +1284,7 @@ function paintMetal(m, fid, color) {
   if (color) { m.userData.metalBase = color.clone(); m.userData.metalFid = fid; }
   const base = m.userData.metalBase; if (!base) return;
   m.color.copy(base);
-  const t = roomTint(m.userData.metalFid);
+  const t = m.userData.noRoomTint ? null : roomTint(m.userData.metalFid);
   if (t) m.color.setRGB(base.r * t[0], base.g * t[1], base.b * t[2]);
 }
 const THEME_ORDER = ["white", "black", "grey", "beige"];
@@ -1834,6 +1834,30 @@ const STUDIOS = {
                     [0.20, 0.22, 0.05, 0.38, 0.02], [0.55, 0.20, 0.06, 0.40, 0.02], [0.85, 0.22, 0.05, 0.38, 0.02],
                     [0.37, 0.25, 0.035, 0.33, 0.03]] },                                                              // wide black flags
 };
+/* "jet" is the chrome body jet's (2026-12-03, client: "white blocks", then "do not
+   change the angle, make the colours perfect"). A satin chrome cube in an even
+   studio is one flat pale colour on every face and reads as white plastic. This
+   studio is bright above the horizon and dark below it and has NO flags, so each
+   face of the block takes its own shade and the front runs light to dark top to
+   bottom - metal, without the bold black bands that were refused on 2026-11-30. */
+/* The step across the horizon is kept GENTLE (0.62 to 0.30 over a wide band). A
+   hard one looked best in close-up and failed from across the room: the upper
+   pair of a set mirrored only the bright half and went white, the lower pair
+   only the dark half and went charcoal. Measured at 1.5 m in the Black room:
+   upper jets 193, diverter plate 184, lower jets 176. */
+STUDIOS.jet = { grad: [[0, 0.7], [0.36, 0.62], [0.64, 0.30], [1, 0.24]],
+                rects: [[0.05, 0.08, 0.25, 0.12, 1], [0.55, 0.06, 0.25, 0.12, 1]] };
+/* which finishes a JET PLATE takes that studio in, and how. The base is used as it
+   is (noRoomTint): the room trims were solved for the flat surface this replaces. */
+const JET_SURFACE = { chrome: { rough: 0.3, gain: 1.65, studio: "jet", color: 0xe6e6ee },
+                      /* rose gold (same day, "rose gold is still not perfect"): as a mirror in the
+                         soft studio the flat face showed the studio's dark horizon line as a
+                         band across the nozzles. Same flagless studio, its own base and room
+                         trim kept. */
+                      roseGold: { rough: 0.3, gain: 1.95, studio: "jet" } };
+/* the rubber nozzles of the Dual jet: dark on every finish, as photographed */
+const JET_NUB = { matteBlack: 0x55575e };
+const jetNubHex = fid => JET_NUB[fid] != null ? JET_NUB[fid] : 0x30323a;
 const _studioEnv = {};
 function studioEnv(kind = "soft") {
   if (_studioEnv[kind]) return _studioEnv[kind];
@@ -1855,7 +1879,7 @@ function studioEnv(kind = "soft") {
   return _studioEnv[kind];
 }
 /* the studio's strength follows the room exactly as envForMetal does; White = gain */
-const polishedEnvI = fid => POLISHED[fid].gain * artExposure() *
+const polishedEnvI = (fid, gain) => (gain != null ? gain : POLISHED[fid].gain) * artExposure() *
   (THEME && THEME.metal != null ? THEME.metal : 1) * fittingEnvI() / 0.9;
 /* a finish whose base ran out of headroom before it matched the diverter takes a
    little more of the studio (see the table under METAL_BASE) */
@@ -1874,14 +1898,17 @@ const PLATE_ROUGH = 0.34;
 const PLATE_BASE = { chrome: 0xf5f2ff, gunGrey: 0x525358, champagne: 0x6c5340,
                      roseGold: 0xee6545, brushedRoseGold: 0xff6942, matteBlack: 0x151516 };
 function surfaceFor(m, fid) {
-  const p = !m.userData.plateFace && fid && POLISHED[fid];
+  const js = m.userData.jetPlate && fid && JET_SURFACE[fid];
+  const p = js || (!m.userData.plateFace && fid && POLISHED[fid]);
   m.userData.polished = p ? fid : null;
+  m.userData.polishGain = p ? p.gain : null;
+  m.userData.noRoomTint = !!(js && js.color != null);
   m.userData.envTrim = (fid && ENV_TRIM[fid]) || 1;
   m.envMap = p ? studioEnv(p.studio) : fittingEnv();
   if (p) m.roughness = p.rough;
   if (m.userData.plateFace) m.roughness = PLATE_ROUGH;
   if (m.userData.dialRough != null) m.roughness = m.userData.dialRough;
-  m.envMapIntensity = p ? polishedEnvI(fid) : envForMetal(m.metalness, m.roughness) * m.userData.envTrim;
+  m.envMapIntensity = p ? polishedEnvI(fid, p.gain) : envForMetal(m.metalness, m.roughness) * m.userData.envTrim;
 }
 
 function metalMat(hex, rough, fid) {
@@ -3149,7 +3176,7 @@ function exposeArtwork(root) {
   root.traverse(o => {
     if (o.material && o.material.userData && o.material.userData.metalBase) paintMetal(o.material);
     if (o.material && o.material.userData && o.material.userData.fittingEnv)
-      o.material.envMapIntensity = o.material.userData.polished ? polishedEnvI(o.material.userData.polished)
+      o.material.envMapIntensity = o.material.userData.polished ? polishedEnvI(o.material.userData.polished, o.material.userData.polishGain)
         : o.material.userData.metalFinish ? envForMetal(o.material.metalness, o.material.roughness) * (o.material.userData.envTrim || 1)
             * (o.material.userData.legacyMetal ? hsEnvRatio() : 1)
         : fittingEnvI();
@@ -4026,7 +4053,7 @@ const MANFRA = url => Object.assign(AXORA(url, 0.105), {
 const MODEL_FOR_SKU = {
   "ST-BM-001": { url: "mixer-deck", axes: { front: [0, 0, 1], up: [0, 1, 0] }, fit: { axis: "y", size: 0.34 } },
   "ST-2F":   Object.assign({}, SQUARE_JET),
-  "ST-HY":  Object.assign({}, SQUARE_JET, { hide: ["nubs"], decal: { on: "head" } }),
+  "ST-HY":  Object.assign({}, SQUARE_JET, { hide: ["nubs"], decal: { on: "head", relief: 1.2, reliefLight: 0 } }),
   /* THE DIVERTERS, FROM THE FACTORY'S OWN CAD (2026-11-30, "the diverter feels
      like an image, it doesn't feel 3D"). tools_step.py turns the STEP assembly
      into plate / dial / button meshes at real size (D5018: 620 x 104 mm plate,
@@ -4056,8 +4083,8 @@ const MODEL_FOR_SKU = {
      the digital display ("38 C / 00:00") printed from the photo onto the plate. */
   "ST-D5015": MANFRA("d5015"),
   "ST-D5016": MANFRA("d5016"),
-  "ST-SF":  Object.assign({}, SQUARE_JET, { hide: ["nubs"], decal: { on: "head" } }),
-  "ST-DC":   Object.assign({}, SQUARE_JET, { hide: ["nubs"], decal: { on: "head" } }),
+  "ST-SF":  Object.assign({}, SQUARE_JET, { hide: ["nubs"], decal: { on: "head", relief: 1.6 } }),
+  "ST-DC":   Object.assign({}, SQUARE_JET, { hide: ["nubs"], decal: { on: "head", relief: 1.15, reliefLight: 0.3 } }),
   // the round jet: no export in the RAR, so its body is built — flange, neck,
   // ball, head — at the proportions of its own render, and wears its own face
   "ST-3F":    { proc: "roundJet", mount: { object: "plate" }, decal: { on: "head" }, set: "jets" },
@@ -4109,7 +4136,7 @@ if (!SPOUTS_3D) { delete MODEL_FOR_SKU["ST-PLAIN"]; delete MODEL_FOR_SKU["ST-BUT
    black room. ST-2F, ST-HY, ST-SF and ST-DC now hang their own product
    photograph. ST-3F (round) and ST-BJ-01 keep their models; ST-CB was already a
    photo. Set SQUARE_JETS_3D = true to bring the blocks back. */
-const SQUARE_JETS_3D = false;
+const SQUARE_JETS_3D = true;
 if (!SQUARE_JETS_3D) ["ST-2F", "ST-HY", "ST-SF", "ST-DC"].forEach(k => delete MODEL_FOR_SKU[k]);
 /* MODEL_WALL_YROT is GONE. It was a second copy of the per-wall Euler table,
    for the OBJ path only, and a third copy lived in cutoutFallback. All three
@@ -4173,6 +4200,8 @@ function modelInstance(model, spec, hex, rule, rough, fid) {
       mat.userData.jetPlate = true;
       const own = mat.userData.metalBase ? mat.userData.metalBase.getHex() : mat.color.getHex();
       mat.color.setHex(jetHex(fid, own));
+      surfaceFor(mat, fid);                   // a jet plate has a surface of its own in some finishes (JET_SURFACE)
+      if (JET_SURFACE[fid] && JET_SURFACE[fid].color != null) mat.color.setHex(JET_SURFACE[fid].color);
       paintMetal(mat, fid, mat.color);        // the jet row is this plate's base; the room trim goes on top
     }
     // two-sided: one of these exports is an inside-out shell, and a culled body
@@ -4193,7 +4222,12 @@ function modelInstance(model, spec, hex, rule, rough, fid) {
     let dialMat = null;
     if (spec.dialRough != null) { dialMat = mat.clone(); dialMat.userData = Object.assign({}, mat.userData, { dialRough: spec.dialRough });
       dialMat.roughness = spec.dialRough; }
+    // the Dual jet's nozzles are dark rubber, not the body's metal
+    const nubMat = spec.set === "jets" ? new THREE.MeshStandardMaterial({ color: jetNubHex(fid), metalness: 0.2,
+      roughness: 0.6, envMap: fittingEnv(), envMapIntensity: 0.3, side: THREE.DoubleSide }) : null;
+    if (nubMat) nubMat.userData.jetNub = true;
     model.traverse(o => { if (!o.isMesh) return;
+      if (nubMat && o.name === "nubs") { o.material = nubMat; o.userData.jetNub = true; return; }
       o.material = (plateMat && satin.has(o.name)) ? plateMat : (dialMat && (o.name === "dial" || o.name === "dialface")) ? dialMat : mat;
       o.userData.metal = true; });
   }
@@ -4332,7 +4366,44 @@ function buildProcBody(kind, hex, fid) {
    is cut from that and printed to ROSE GOLD by finishTexture, so the colour is
    rose gold's own and only the relief is borrowed. Delete the entry once the
    factory sends a rose gold render lit like the other seven. */
-const FACE_FROM = { "ST-DC": { roseGold: "brushedRoseGold" } };
+/* A relief only uses the photo's light and shade, never its colour, so the source
+   can be whichever finish was photographed most clearly: brushed gold for the
+   dancing jet's three bosses, brushed rose gold for the single jet's grid (its
+   rose gold photo is shot from above and shows the head's top edge). */
+const FACE_FROM = { "ST-DC": { roseGold: "brushedGold", chrome: "brushedGold" },
+                    "ST-SF": { roseGold: "brushedRoseGold" } };
+/* THE SPRAY FACE AS A RELIEF, NOT A PHOTOGRAPH (2026-12-03). A chrome jet's face
+   photo is a pale square: laid over the head it hid the metal's own shading and
+   put a flat white tile on the front of a shaded block. Where the body has a
+   surface of its own (JET_SURFACE) only what DIFFERS from the photo's plain metal
+   is printed - darker as black, lighter as white, each as strong as the
+   difference - so the nozzles sit on the body's own metal. `k` is the contrast. */
+function reliefTexture(path, k, light) {
+  if (light == null) light = 0.6;   // how much of the LIGHTER-than-metal detail is kept; 0 where the photo's own glare would print
+  const t = texLoader.load(path, () => {
+    const im = t.image, W = im.naturalWidth || im.width, H = im.naturalHeight || im.height;
+    const c = mkCanvas(W, H), x = c.getContext("2d"); x.drawImage(im, 0, 0, W, H);
+    const id = x.getImageData(0, 0, W, H), d = id.data, lum = new Float32Array(W * H), ring = [];
+    for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+      lum[j] = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+      const u = (j % W) / W, v = ((j / W) | 0) / H, e = Math.min(u, v, 1 - u, 1 - v);
+      if (e > 0.06 && e < 0.13 && d[i + 3] > 200 && j % 7 === 0) ring.push(lum[j]);   // the plain metal round the nozzles
+    }
+    ring.sort((a, b) => a - b);
+    const bg = ring.length ? ring[ring.length >> 1] : 128;
+    for (let i = 0, j = 0; i < d.length; i += 4, j++) {
+      const r = lum[j] / bg;
+      let a = r < 1 ? (1 - r) * k : (r - 1) * k * light;
+      a = a < (r < 1 ? 0.05 : 0.12) ? 0 : Math.min(1, a);   // faint light patches are the photo's own lighting, not relief
+      const v = r < 1 ? 0 : 255;
+      d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = Math.round(a * d[i + 3]);
+    }
+    x.putImageData(id, 0, 0);
+    t.image = c; t.needsUpdate = true;
+  });
+  t.encoding = THREE.sRGBEncoding; t.anisotropy = maxAniso; t.userData = {};
+  return t;
+}
 const faceArt = (product, fid, dir) => {
   let p = (product.images && (product.images[fid] || product.images[product.defaultFinish])) || null;
   if (!p) return null;
@@ -4376,19 +4447,30 @@ function applyDecal(holder, product, fid, dec, idx) {
      an outlier and tools_decal.py skips it; see the note beside its quad. */
   // a `raw` decal is ink on transparency (the diverter print): the finish print is
   // for photographed METAL and would tint black icons towards the finish
-  const tex = finishTexture(path, spec.decal.raw ? null : fid);
+  const relief = spec.decal.relief && JET_SURFACE[fid] ? spec.decal.relief : 0;
+  const tex = relief ? reliefTexture(path, relief, spec.decal.reliefLight) : finishTexture(path, spec.decal.raw ? null : fid);
   holder.children.forEach(inst => {
     if (inst.name !== "ProductRoot" || !inst.getObjectByName(spec.decal.on)) return;
     const b = partBox(inst, spec.decal.on);
     const w = b.max.x - b.min.x, h = b.max.y - b.min.y;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({
-      map: tex, transparent: true, alphaTest: 0.2, toneMapped: false, depthWrite: false,
+      map: tex, transparent: true, alphaTest: relief ? 0.02 : 0.2, toneMapped: false, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     }));
-    artMaterial(m.material); m.material.color.setScalar(artExposure());
+    // a relief is pure black/white ink at its own strength: no room exposure, or its whites would darken the metal
+    if (!relief) { artMaterial(m.material); m.material.color.setScalar(artExposure()); }
     m.name = tag; m.userData.own = true;          // ours to dispose, unlike the shared model geometry
     m.position.set((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, b.max.z + 0.0006);
     inst.add(m);
+    /* the shared head has the Dual jet's centre hole in it. An opaque face photo
+       covered it; a relief does not, so a small cap of the head's own metal does. */
+    if (relief && !inst.getObjectByName("faceCap")) {
+      const head = inst.getObjectByName(spec.decal.on);
+      const hm = head && (head.isMesh ? head : head.children.find(c => c.isMesh));
+      if (hm) { const cap = new THREE.Mesh(new THREE.PlaneGeometry(w * 0.12, h * 0.12), hm.material);
+        cap.name = "faceCap"; cap.userData.metal = true; cap.castShadow = false;
+        cap.position.set(m.position.x, m.position.y, b.max.z + 0.0003); inst.add(cap); }
+    }
   });
 }
 
@@ -5163,6 +5245,7 @@ function changeFinish(uid, fid, commit) {
   if (rec.is3D) {
     const hex = metalHex(fid, finishHex(fid, rec.product));
     rec.mesh.traverse(o => {
+      if (o.userData.jetNub && o.material) { o.material.color.setHex(jetNubHex(fid)); return; }
       if (!o.userData.metal || !o.material) return;
       o.material.color.setHex(o.material.userData.plateFace ? (PLATE_BASE[fid] != null ? PLATE_BASE[fid] : hex)
         : o.material.userData.jetPlate ? jetHex(fid, hex) : hex);
@@ -5175,6 +5258,9 @@ function changeFinish(uid, fid, commit) {
         o.material.roughness = finishRough(fid) * 0.8;
         o.material.metalness = finishMetal(fid);
         surfaceFor(o.material, fid);       // a POLISHED finish swaps in the studio and a mirror surface
+        if (o.material.userData.jetPlate && JET_SURFACE[fid] && JET_SURFACE[fid].color != null && o.userData.shade == null) {
+          o.material.color.setHex(JET_SURFACE[fid].color); paintMetal(o.material, fid, o.material.color); }
+        else paintMetal(o.material, fid, null);   // noRoomTint may have changed with the finish
         o.material.needsUpdate = true;
       }
     });
