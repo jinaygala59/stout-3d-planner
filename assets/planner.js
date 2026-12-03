@@ -4104,6 +4104,13 @@ if (!DIVERTERS_3D) Object.keys(MODEL_FOR_SKU).forEach(k => { if (/^ST-D50/.test(
    angle (the 2026-09-16 note above). Set SPOUTS_3D = true to bring the models back. */
 const SPOUTS_3D = true;   // 2026-12-02 (later): client asked for the spouts back as they were - the 3D models
 if (!SPOUTS_3D) { delete MODEL_FOR_SKU["ST-PLAIN"]; delete MODEL_FOR_SKU["ST-BUTTON"]; }
+/* THE SQUARE BODY JETS ARE PHOTOS (2026-12-03, client chose it): the SQUARE_JET
+   blocks read as white plastic with a faded spray face, worst in chrome in the
+   black room. ST-2F, ST-HY, ST-SF and ST-DC now hang their own product
+   photograph. ST-3F (round) and ST-BJ-01 keep their models; ST-CB was already a
+   photo. Set SQUARE_JETS_3D = true to bring the blocks back. */
+const SQUARE_JETS_3D = false;
+if (!SQUARE_JETS_3D) ["ST-2F", "ST-HY", "ST-SF", "ST-DC"].forEach(k => delete MODEL_FOR_SKU[k]);
 /* MODEL_WALL_YROT is GONE. It was a second copy of the per-wall Euler table,
    for the OBJ path only, and a third copy lived in cutoutFallback. All three
    are replaced by installQuat, which derives the rotation from the surface
